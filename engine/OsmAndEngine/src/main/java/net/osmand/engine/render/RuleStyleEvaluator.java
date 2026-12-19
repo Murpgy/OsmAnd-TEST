@@ -25,7 +25,8 @@ public class RuleStyleEvaluator {
 		this.request = new RenderingRuleSearchRequest(storage);
 	}
 
-	public List<SimpleCanvasRenderer.Styled> evaluate(BinaryMapDataObject object, int zoom, float density) {
+	public List<SimpleCanvasRenderer.Styled> evaluate(BinaryMapDataObject object, int zoom, float density,
+	                                                  boolean nightMode) {
 		List<SimpleCanvasRenderer.Styled> result = new ArrayList<>(2);
 		int points = object.getPointsLength();
 		if (points == 0 || object.getMapIndex() == null) {
@@ -34,6 +35,7 @@ public class RuleStyleEvaluator {
 		context.zoom = zoom;
 		context.setDensityValue(density);
 		request.clearState();
+		request.setBooleanFilter(request.ALL.R_NIGHT_MODE, nightMode);
 		for (int j = 0; j < object.getTypes().length; j++) {
 			int wholeType = object.getTypes()[j];
 			int layer = points > 1 ? object.getSimpleLayer() : 0;

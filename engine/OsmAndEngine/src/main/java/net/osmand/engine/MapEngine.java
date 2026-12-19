@@ -81,7 +81,7 @@ public class MapEngine {
 		this.memoryCache = new BitmapLruCache(config.getMemoryCacheBytes());
 		this.diskCache = config.isDiskCacheEnabled() && config.getDiskCacheDir() != null
 				? new TileDiskCache(config.getDiskCacheDir(), config.getDiskCacheBytes()) : null;
-		this.backgroundPaint.setColor(BACKGROUND);
+		this.backgroundPaint.setColor(config.isNightMode() ? 0xFF1A1A1A : BACKGROUND);
 	}
 
 	public void start() {

@@ -97,7 +97,7 @@ public class SimpleCanvasRenderer implements TileRenderer {
 		int size = EngineConfig.TILE_SIZE;
 		Bitmap bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
 		Canvas canvas = new Canvas(bitmap);
-		canvas.drawColor(LAND);
+		canvas.drawColor(config.isNightMode() ? 0xFF1A1A1A : LAND);
 		if (objects == null || objects.isEmpty()) {
 			return bitmap;
 		}
@@ -113,7 +113,8 @@ public class SimpleCanvasRenderer implements TileRenderer {
 				continue;
 			}
 			if (styleEvaluator != null) {
-				primitives.addAll(styleEvaluator.evaluate(object, key.zoom, config.getDensity()));
+				primitives.addAll(styleEvaluator.evaluate(object, key.zoom, config.getDensity(),
+						config.isNightMode()));
 			} else {
 				Styled styled = styleOf(object);
 				if (styled != null) {
@@ -137,6 +138,9 @@ public class SimpleCanvasRenderer implements TileRenderer {
 				}
 			} else {
 				drawPolyline(canvas, styled, originX, originY, scale);
+				if (styled.road && key.zoom >= 16) {
+					drawOneWayArrows(canvas, styled.object, originX, originY, scale);
+				}
 			}
 			collectLabel(styled, originX, originY, scale, key.zoom);
 		}
@@ -390,6 +394,50 @@ public class SimpleCanvasRenderer implements TileRenderer {
 		int g = 216 * shade / 255;
 		int b = 208 * shade / 255;
 		return 0xFF000000 | (r << 16) | (g << 8) | b;
+	}
+
+	private void drawOneWayArrows(Canvas canvas, BinaryMapDataObject object,
+	                              double originX, double originY, double scale) {
+		int length = object.getPointsLength();
+		if (length < 3 || object.getMapIndex() == null) {
+			return;
+		}
+		int oneway = 0;
+		if (object.containsAdditionalType(object.getMapIndex().onewayAttribute)) {
+			oneway = 1;
+		} else if (object.containsAdditionalType(object.getMapIndex().onewayReverseAttribute)) {
+			oneway = -1;
+		}
+		if (oneway == 0) {
+			return;
+		}
+		fillPaint.setColor(0xFF6E6E6E);
+		for (int i = 1; i < length - 1; i += 4) {
+			float x1 = (float) ((object.getPoint31XTile(i - 1) - originX) * scale);
+			float y1 = (float) ((object.getPoint31YTile(i - 1) - originY) * scale);
+			float x2 = (float) ((object.getPoint31XTile(i) - originX) * scale);
+			float y2 = (float) ((object.getPoint31YTile(i) - originY) * scale);
+			float x3 = (float) ((object.getPoint31XTile(i + 1) - originX) * scale);
+			float y3 = (float) ((object.getPoint31YTile(i + 1) - originY) * scale);
+			float dx = x3 - x1;
+			float dy = y3 - y1;
+			float len = (float) Math.hypot(dx, dy);
+			if (len < 4) {
+				continue;
+			}
+			dx /= len;
+			dy /= len;
+			if (oneway < 0) {
+				dx = -dx;
+				dy = -dy;
+			}
+			path.reset();
+			path.moveTo(x2 + dx * 4, y2 + dy * 4);
+			path.lineTo(x2 - dx * 2 - dy * 2.5f, y2 - dy * 2 + dx * 2.5f);
+			path.lineTo(x2 - dx * 2 + dy * 2.5f, y2 - dy * 2 - dx * 2.5f);
+			path.close();
+			canvas.drawPath(path, fillPaint);
+		}
 	}
 
 	private void drawIcon(Canvas canvas, Styled styled, double originX, double originY, double scale) {

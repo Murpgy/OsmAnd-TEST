@@ -66,6 +66,8 @@ public class EngineMapLayer extends OsmandMapLayer {
 				.setBuildings3dEnabled(plugin == null || plugin.getBuildings3d().get())
 				.setGpuRendering(plugin != null && plugin.getGpuRenderer().get())
 				.setDensity(view.getDensity())
+				.setNightMode(app.getDaynightHelper().isNightMode(app.getSettings().getApplicationMode(),
+						net.osmand.plus.settings.enums.ThemeUsageContext.MAP, true))
 				.setRenderingRules(app.getRendererRegistry().getCurrentSelectedRenderer())
 				.setDiskCacheDir(new File(app.getCacheDir(), "engine-tiles"));
 

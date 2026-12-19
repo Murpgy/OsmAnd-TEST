@@ -22,11 +22,21 @@ public class EngineConfig {
 	private boolean buildings3dEnabled = true;
 	private boolean gpuRendering;
 	private float density = 1f;
+	private boolean nightMode;
 	private net.osmand.render.RenderingRulesStorage renderingRules;
 	private java.io.File diskCacheDir;
 
 	public float getDensity() {
 		return density;
+	}
+
+	public boolean isNightMode() {
+		return nightMode;
+	}
+
+	public EngineConfig setNightMode(boolean nightMode) {
+		this.nightMode = nightMode;
+		return this;
 	}
 
 	public EngineConfig setDensity(float density) {
