@@ -73,6 +73,7 @@ public class EngineMapLayer extends OsmandMapLayer {
 				.setBuildings3dEnabled(plugin == null || plugin.getBuildings3d().get())
 				.setGpuRendering(plugin != null && plugin.getGpuRenderer().get())
 				.setDensity(view.getDensity())
+				.setLocaleProvider(zoom -> net.osmand.plus.render.MapRenderRepositories.getMapPreferredLocale(app, zoom))
 				.setNightMode(app.getDaynightHelper().isNightMode(app.getSettings().getApplicationMode(),
 						net.osmand.plus.settings.enums.ThemeUsageContext.MAP, true))
 				.setRenderingRules(app.getRendererRegistry().getCurrentSelectedRenderer())

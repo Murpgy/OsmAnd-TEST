@@ -25,7 +25,10 @@ public class ViewportLabelLayer {
 	private final LabelLayoutCache layouts = new LabelLayoutCache();
 	private final Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 	private final Paint haloPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+	private final Paint shieldPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+	private final Paint shieldBorderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 	private final RectF tileRect = new RectF();
+	private final RectF shieldRect = new RectF();
 
 	public ViewportLabelLayer() {
 		textPaint.setTypeface(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL));
@@ -33,6 +36,10 @@ public class ViewportLabelLayer {
 		haloPaint.setStyle(Paint.Style.STROKE);
 		haloPaint.setStrokeWidth(2.5f);
 		haloPaint.setColor(0xFFFFFFFF);
+		shieldPaint.setColor(0xFFFFFFFF);
+		shieldBorderPaint.setStyle(Paint.Style.STROKE);
+		shieldBorderPaint.setStrokeWidth(1.5f);
+		shieldBorderPaint.setColor(0xFF1B3A5C);
 	}
 
 	public void draw(Canvas canvas, RotatedTileBox tileBox, List<TileKey> visibleTiles,
@@ -83,12 +90,20 @@ public class ViewportLabelLayer {
 				canvas.rotate(candidate.label.angle, left + w / 2f, top + h / 2f);
 			}
 			textPaint.setTextSize(size);
-			textPaint.setColor(color);
-			haloPaint.setTextSize(size);
-			haloPaint.setColor(nightMode ? 0xFF101010 : 0xFFFFFFFF);
 			float baseline = top + layout.baseline;
-			canvas.drawText(layout.text, left, baseline, haloPaint);
-			canvas.drawText(layout.text, left, baseline, textPaint);
+			if (candidate.label.shield) {
+				shieldRect.set(left - 3, top - 1, left + w + 3, top + h + 1);
+				canvas.drawRoundRect(shieldRect, 4, 4, shieldPaint);
+				canvas.drawRoundRect(shieldRect, 4, 4, shieldBorderPaint);
+				textPaint.setColor(0xFF1B3A5C);
+				canvas.drawText(layout.text, left, baseline, textPaint);
+			} else {
+				textPaint.setColor(color);
+				haloPaint.setTextSize(size);
+				haloPaint.setColor(nightMode ? 0xFF101010 : 0xFFFFFFFF);
+				canvas.drawText(layout.text, left, baseline, haloPaint);
+				canvas.drawText(layout.text, left, baseline, textPaint);
+			}
 			canvas.restoreToCount(save);
 		}
 	}

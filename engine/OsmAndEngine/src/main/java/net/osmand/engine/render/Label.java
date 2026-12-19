@@ -14,8 +14,14 @@ public final class Label {
 	public final int color;
 	public final int priority;
 	public final float angle;
+	public final boolean shield;
 
 	public Label(String text, float x, float y, float size, int color, int priority, float angle) {
+		this(text, x, y, size, color, priority, angle, false);
+	}
+
+	public Label(String text, float x, float y, float size, int color, int priority,
+	             float angle, boolean shield) {
 		this.text = text;
 		this.x = x;
 		this.y = y;
@@ -23,5 +29,6 @@ public final class Label {
 		this.color = color;
 		this.priority = priority;
 		this.angle = angle;
+		this.shield = shield;
 	}
 }

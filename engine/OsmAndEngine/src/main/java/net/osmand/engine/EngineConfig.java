@@ -23,7 +23,27 @@ public class EngineConfig {
 	private boolean gpuRendering;
 	private float density = 1f;
 	private boolean nightMode;
+	private boolean transliterate = true;
+	private LocaleProvider localeProvider;
 	private net.osmand.render.RenderingRulesStorage renderingRules;
+
+	public boolean isTransliterate() {
+		return transliterate;
+	}
+
+	public EngineConfig setTransliterate(boolean transliterate) {
+		this.transliterate = transliterate;
+		return this;
+	}
+
+	public LocaleProvider getLocaleProvider() {
+		return localeProvider;
+	}
+
+	public EngineConfig setLocaleProvider(LocaleProvider localeProvider) {
+		this.localeProvider = localeProvider;
+		return this;
+	}
 	private java.io.File diskCacheDir;
 
 	public float getDensity() {

@@ -11,8 +11,10 @@ import net.osmand.binary.BinaryMapDataObject;
 import net.osmand.binary.BinaryMapIndexReader.TagValuePair;
 import net.osmand.data.QuadRect;
 import net.osmand.engine.EngineConfig;
+import net.osmand.engine.LocaleProvider;
 import net.osmand.engine.TileKey;
 import net.osmand.util.MapUtils;
+import net.osmand.util.TransliterationHelper;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -473,10 +475,11 @@ public class SimpleCanvasRenderer implements TileRenderer {
 				}
 			}
 		}
-		String name = object.getName();
+		String name = displayName(object, zoom);
 		if (name == null || name.isEmpty() || name.length() > 40 || !labelTexts.add(name)) {
 			return;
 		}
+		String shieldRef = null;
 		float x;
 		float y;
 		float size;
@@ -518,6 +521,9 @@ public class SimpleCanvasRenderer implements TileRenderer {
 			size = 10f;
 			color = 0xFF4A4A4A;
 			priority = 1000 + styled.rank;
+			if (object.getMapIndex() != null && object.getMapIndex().refEncodingType != -1) {
+				shieldRef = object.getNameByType(object.getMapIndex().refEncodingType);
+			}
 		} else if (styled.area && !styled.building) {
 			int length = object.getPointsLength();
 			double sumX = 0;
@@ -543,6 +549,41 @@ public class SimpleCanvasRenderer implements TileRenderer {
 			return;
 		}
 		labels.add(new Label(name, x, y, size, color, priority, angle));
+		if (shieldRef != null && !shieldRef.isEmpty() && labelTexts.add("ref:" + shieldRef)) {
+			labels.add(new Label(shieldRef, x, y - 10, 9f, 0xFF1B3A5C, priority + 50, angle, true));
+		}
+	}
+
+	private String displayName(BinaryMapDataObject object, int zoom) {
+		String name = object.getName();
+		LocaleProvider provider = config.getLocaleProvider();
+		String locale = provider != null ? provider.getLocale(zoom) : null;
+		if (locale == null || locale.isEmpty() || object.getMapIndex() == null) {
+			return name;
+		}
+		String localized = nameByTag(object, "name:" + locale);
+		if (localized != null) {
+			return localized;
+		}
+		if (config.isTransliterate()) {
+			String english = nameByTag(object, "name:en");
+			if (english != null) {
+				return english;
+			}
+			if (name != null && !name.isEmpty()) {
+				return TransliterationHelper.transliterate(name, object.getMapIndex().getName());
+			}
+		}
+		return name;
+	}
+
+	private static String nameByTag(BinaryMapDataObject object, String tag) {
+		Integer type = object.getMapIndex().getRule(tag, null);
+		if (type == null) {
+			return null;
+		}
+		String name = object.getNameByType(type);
+		return name == null || name.isEmpty() ? null : name;
 	}
 
 	private static String tagValue(BinaryMapDataObject object, String tag) {
