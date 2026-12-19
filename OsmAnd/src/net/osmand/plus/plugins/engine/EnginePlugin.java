@@ -24,10 +24,16 @@ public class EnginePlugin extends OsmandPlugin {
 	public static final String PREF_MEMORY_MB = "engine_memory_cache_mb";
 	public static final String PREF_DISK_MB = "engine_disk_cache_mb";
 	public static final String PREF_PREFETCH = "engine_prefetch";
+	public static final String PREF_BUILDINGS_3D = "engine_buildings_3d";
+	public static final String PREF_LABELS = "engine_labels";
+	public static final String PREF_GPU = "engine_gpu_renderer";
 
 	private final CommonPreference<Integer> memoryCacheMb;
 	private final CommonPreference<Integer> diskCacheMb;
 	private final CommonPreference<Boolean> prefetch;
+	private final CommonPreference<Boolean> buildings3d;
+	private final CommonPreference<Boolean> labels;
+	private final CommonPreference<Boolean> gpuRenderer;
 
 	private EngineMapLayer layer;
 
@@ -36,9 +42,15 @@ public class EnginePlugin extends OsmandPlugin {
 		memoryCacheMb = settings.registerIntPreference(PREF_MEMORY_MB, 64).cache();
 		diskCacheMb = settings.registerIntPreference(PREF_DISK_MB, 256).cache();
 		prefetch = settings.registerBooleanPreference(PREF_PREFETCH, true).cache();
+		buildings3d = settings.registerBooleanPreference(PREF_BUILDINGS_3D, true).cache();
+		labels = settings.registerBooleanPreference(PREF_LABELS, true).cache();
+		gpuRenderer = settings.registerBooleanPreference(PREF_GPU, false).cache();
 		pluginPreferences.add(memoryCacheMb);
 		pluginPreferences.add(diskCacheMb);
 		pluginPreferences.add(prefetch);
+		pluginPreferences.add(buildings3d);
+		pluginPreferences.add(labels);
+		pluginPreferences.add(gpuRenderer);
 	}
 
 	@Override
@@ -116,5 +128,17 @@ public class EnginePlugin extends OsmandPlugin {
 
 	public CommonPreference<Boolean> getPrefetch() {
 		return prefetch;
+	}
+
+	public CommonPreference<Boolean> getBuildings3d() {
+		return buildings3d;
+	}
+
+	public CommonPreference<Boolean> getLabels() {
+		return labels;
+	}
+
+	public CommonPreference<Boolean> getGpuRenderer() {
+		return gpuRenderer;
 	}
 }

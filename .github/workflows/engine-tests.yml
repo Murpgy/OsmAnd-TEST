@@ -54,12 +54,27 @@ jobs:
         java-version: '17'
         distribution: 'temurin'
 
+    - name: Cache Gradle
+      uses: actions/cache@v4
+      with:
+        path: |
+          ~/.gradle/caches
+          ~/.gradle/wrapper
+        key: gradle-${{ runner.os }}-${{ hashFiles('android/**/*.gradle', 'android/gradle/wrapper/gradle-wrapper.properties', 'android/versions.gradle') }}
+        restore-keys: gradle-${{ runner.os }}-
+
     - name: Run engine tests
       working-directory: ./android
       run: |
         chmod +x gradlew
         printf "\norg.gradle.jvmargs=-Xmx4096m -Dfile.encoding=UTF-8\nkotlin.daemon.jvmargs=-Xmx4096m\n" >> gradle.properties
         ./gradlew --stacktrace :engine:OsmAndEngine:test
+
+    - name: Print benchmarks
+      if: always()
+      run: |
+        find android/engine/OsmAndEngine/build/test-results -name "*.xml" -exec grep -h "us/op" {} \; || true
+        find android/engine/OsmAndEngine/build/test-results -name "*.xml" -exec grep -h "tile batch" {} \; || true
 
     - name: Print test results
       if: failure()

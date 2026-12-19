@@ -20,6 +20,7 @@ public class EngineConfig {
 	private int fadeDurationMs = 180;
 	private boolean labelsEnabled = true;
 	private boolean buildings3dEnabled = true;
+	private boolean gpuRendering;
 	private java.io.File diskCacheDir;
 
 	public java.io.File getDiskCacheDir() {
@@ -113,6 +114,15 @@ public class EngineConfig {
 
 	public EngineConfig setBuildings3dEnabled(boolean buildings3dEnabled) {
 		this.buildings3dEnabled = buildings3dEnabled;
+		return this;
+	}
+
+	public boolean isGpuRendering() {
+		return gpuRendering;
+	}
+
+	public EngineConfig setGpuRendering(boolean gpuRendering) {
+		this.gpuRendering = gpuRendering;
 		return this;
 	}
 

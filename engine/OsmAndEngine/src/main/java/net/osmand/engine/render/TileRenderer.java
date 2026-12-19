@@ -12,4 +12,8 @@ import java.util.List;
 public interface TileRenderer {
 
 	Bitmap render(TileKey key, QuadRect latLonBounds, List<BinaryMapDataObject> objects);
+
+	/** Releases backend resources (GL context, buffers). */
+	default void close() {
+	}
 }

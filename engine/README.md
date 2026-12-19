@@ -19,17 +19,20 @@ engine/OsmAndEngine/                    engine library (Java, Android library mo
     MapEngine.java                      orchestration: cover, queue, workers, caches, fade
     ViewportTileCover.java              pure viewport -> tile cover (unit-testable)
     AdaptiveFrameRateController.java    motion-based frame pacing
+    VsyncFrameScheduler.java            Choreographer-driven, frame-at-a-time loop
     EngineConfig.java, TileKey.java, TileBitmap.java, EngineStats.java
     cache/BitmapLruCache.java           byte-budgeted LRU
     cache/TileDiskCache.java            persistent PNG tile cache
     data/MapDataSource.java             data seam
     data/ObfMapDataSource.java          pooled .obf readers, one set per worker
-    render/TileRenderer.java            backend seam (CPU now, GL later)
+    render/TileRenderer.java            backend seam (CPU or GLES)
     render/SimpleCanvasRenderer.java    cartography + labels + 3D building pass
+    render/GlTileRenderer.java          GLES vector backend (offscreen bring-up)
     render/LabelPlacer.java             greedy collision grid (pure Java)
     render/LabelLayoutCache.java        memoized text measurement
     render/BuildingMesh.java             quantized mesh, baked per-vertex shade
     render/BuildingMeshBuilder.java      footprint -> walls + roof, no lights/shadows
+    render/CustomBuildingModels.java     OSM-id keyed landmark models with LODs
   src/test/java/...                     JUnit tests + JVM benchmarks
 OsmAnd/src/net/osmand/plus/plugins/engine/
     EnginePlugin.java                   toggle + preferences
@@ -69,17 +72,25 @@ worker pool (EngineConfig.workerThreads)
   visible tile content, or a short tile cross-fade.
 - `AdaptiveFrameRateController`: 0 FPS when idle, 20 FPS minimum under slow motion, up to the
   display refresh rate (60) under fast pan/zoom/rotation, with an EMA-smoothed motion metric.
+- `VsyncFrameScheduler`: Choreographer-aligned, one frame at a time; used for fade frames
+  instead of a sleep/postDelayed loop.
 - Stale tile requests are cancelled when the viewport moves.
 - Prefetch is a one-tile ring and can be disabled in settings.
 - Render workers run at reduced thread priority and block when the queue is empty.
 
 ## Rendering
 
+- Two tile backends behind `TileRenderer`: CPU Canvas (default) and a GLES2 vector backend
+  (`GlTileRenderer`, opt-in in settings). The GL path batches a whole tile into one VBO with
+  vertex colors and one draw call; its pbuffer readback is a bring-up target, the production
+  path renders the same buffers into the map window surface.
 - Labels: per-tile greedy placement (`LabelPlacer`) in priority order, with memoized
   measurement/ellipsizing (`LabelLayoutCache`) and a halo + fill draw.
 - Buildings: at z>=16 each building is extruded into a batched mesh with baked face shading
-  (`BuildingMeshBuilder`). No shadows, no dynamic lights; the GPU backend only uploads static
-  buffers and draws them.
+  (`BuildingMeshBuilder`) - no shadows, no dynamic lights. `CustomBuildingModels` overrides
+  procedural geometry for hand-made landmarks, with zoom and screen-size LOD selection.
+- Fractional zoom blends the next tile level over its cached ancestor, in addition to the
+  time-based fade of newly rendered tiles.
 - Everything else is the first-pass Canvas cartography (water, landuse, roads, boundaries).
 
 ## Benchmarks
@@ -95,18 +106,22 @@ Printed by the test suite:
 - `ViewportTileCover`: us/op and tiles/op for zooms 5, 10, 15, 18.
 - `LabelPlacer`: us/op and labels placed per 200 candidates.
 - `BuildingMesh`: us/op and bytes/op for a 4-point footprint.
+- `Building3dBenchmarkTest`: extrusion cost per footprint size and a 500-building tile batch.
 - `AdaptiveFrameRateControllerTest`: pins frame-rate behavior.
+
+The CI workflows print the benchmark lines after every test run.
 
 On-device metrics to add with the GL backend: frame time p50/p95/p99, jank %, cache hit ratio,
 render ms per tile, PSS, battery/thermal over a scripted pan-zoom path.
 
 ## Roadmap
 
-1. GL backend: textured tile quads first, then vector geometry; requires taking over the map
-   surface and input loop (deferred until the interaction seam is designed).
-2. Reader pool is done; extend to per-zoom OBF indexes.
-3. Multi-level pyramid with cross-fade: done for the canvas path (short bounded fade frames).
-4. 3D buildings: mesh generation and baked shading done; GPU upload/draw with the GL backend.
+1. GL backend: vector pipeline is in place (`GlTileRenderer`); next is rendering into the map
+   window surface with native input handling instead of a pbuffer readback.
+2. Reader pool: done (`ObfMapDataSource`, one reader set per worker).
+3. Multi-level pyramid with cross-fade: done for the canvas path (zoom blend + bounded fade frames).
+4. 3D buildings: meshes, baked shading, custom landmark models and LODs are done; GPU upload
+   follows with the GL window path.
 5. On-device benchmark harness and stock-vs-engine comparison.
 
 ## Fork maintenance

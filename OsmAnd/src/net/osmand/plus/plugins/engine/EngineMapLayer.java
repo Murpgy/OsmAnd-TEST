@@ -2,8 +2,6 @@ package net.osmand.plus.plugins.engine;
 
 import android.content.Context;
 import android.graphics.Canvas;
-import android.os.Handler;
-import android.os.Looper;
 import android.util.Log;
 
 import androidx.annotation.NonNull;
@@ -14,8 +12,11 @@ import net.osmand.data.RotatedTileBox;
 import net.osmand.engine.AdaptiveFrameRateController;
 import net.osmand.engine.EngineConfig;
 import net.osmand.engine.MapEngine;
+import net.osmand.engine.VsyncFrameScheduler;
 import net.osmand.engine.data.ObfMapDataSource;
+import net.osmand.engine.render.GlTileRenderer;
 import net.osmand.engine.render.SimpleCanvasRenderer;
+import net.osmand.engine.render.TileRenderer;
 import net.osmand.plus.OsmandApplication;
 import net.osmand.plus.plugins.PluginsHelper;
 import net.osmand.plus.views.OsmandMapTileView;
@@ -34,19 +35,20 @@ import java.util.List;
 public class EngineMapLayer extends OsmandMapLayer {
 
 	private static final String TAG = "EngineMapLayer";
-	private static final long FADE_FRAME_MS = 16;
 
 	private MapEngine engine;
 	private AdaptiveFrameRateController frameRate;
+	private VsyncFrameScheduler vsync;
 	private LatLon lastCenter;
 	private double lastZoom;
 	private float lastRotate;
 	private boolean forceNextFrame;
-	private boolean fadeScheduled;
-	private final Handler uiHandler = new Handler(Looper.getMainLooper());
+	private boolean fadingNow;
+	private long fadeStartedNanos;
 
 	public EngineMapLayer(@NonNull Context context) {
 		super(context);
+		vsync = new VsyncFrameScheduler(this::onVsyncFrame);
 	}
 
 	@Override
@@ -59,6 +61,9 @@ public class EngineMapLayer extends OsmandMapLayer {
 				.setMemoryCacheMb(plugin != null ? plugin.getMemoryCacheMb().get() : 64)
 				.setDiskCacheMb(plugin != null ? plugin.getDiskCacheMb().get() : 256)
 				.setPrefetchEnabled(plugin != null && plugin.getPrefetch().get())
+				.setLabelsEnabled(plugin == null || plugin.getLabels().get())
+				.setBuildings3dEnabled(plugin == null || plugin.getBuildings3d().get())
+				.setGpuRendering(plugin != null && plugin.getGpuRenderer().get())
 				.setDiskCacheDir(new File(app.getCacheDir(), "engine-tiles"));
 
 		List<File> mapFiles = collectMapFiles(app);
@@ -66,14 +71,15 @@ public class EngineMapLayer extends OsmandMapLayer {
 		lastCenter = null;
 		try {
 			ObfMapDataSource dataSource = new ObfMapDataSource(mapFiles, config.getWorkerThreads());
-			SimpleCanvasRenderer renderer = new SimpleCanvasRenderer(config);
+			TileRenderer renderer = config.isGpuRendering()
+					? new GlTileRenderer() : new SimpleCanvasRenderer(config);
 			engine = new MapEngine(config, dataSource, renderer, () -> {
 				// Content changed: allow exactly one frame even when the camera is idle.
 				forceNextFrame = true;
 				view.refreshMap();
 			});
 			engine.start();
-			Log.i(TAG, "Engine started with " + dataSource.getReaderCount() + " map files");
+			Log.i(TAG, "Engine started with " + dataSource.getReaderSetCount() + " reader sets");
 		} catch (IOException e) {
 			Log.e(TAG, "Engine failed to open map files", e);
 		}
@@ -122,25 +128,26 @@ public class EngineMapLayer extends OsmandMapLayer {
 		}
 		MapEngine current = engine;
 		if (current != null) {
-			boolean fading = current.draw(canvas, tileBox);
-			if (fading) {
-				scheduleFadeFrame();
+			fadingNow = current.draw(canvas, tileBox);
+			if (fadingNow && !vsync.isRunning()) {
+				fadeStartedNanos = now;
+				vsync.start();
 			}
 		}
 	}
 
-	private void scheduleFadeFrame() {
-		if (fadeScheduled) {
+	private void onVsyncFrame(long frameTimeNanos) {
+		if (view == null) {
+			vsync.stop();
 			return;
 		}
-		fadeScheduled = true;
-		uiHandler.postDelayed(() -> {
-			fadeScheduled = false;
-			if (view != null) {
-				forceNextFrame = true;
-				view.refreshMap();
-			}
-		}, FADE_FRAME_MS);
+		forceNextFrame = true;
+		view.refreshMap();
+		if (fadingNow && frameTimeNanos - fadeStartedNanos < 600_000_000L) {
+			vsync.requestFrame();
+		} else {
+			vsync.stop();
+		}
 	}
 
 	@Override

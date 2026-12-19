@@ -133,19 +133,24 @@ public class MapEngine {
 		boolean fading = false;
 		long now = System.nanoTime();
 		long fadeNanos = config.getFadeDurationMs() * 1_000_000L;
+		float zoomFraction = tileBox.getZoom() - cover.zoom;
+		int zoomAlpha = zoomFraction > 0.01f && zoomFraction < 0.99f
+				? Math.max(40, Math.min(255, (int) (255 * zoomFraction))) : 255;
 		for (TileKey key : cover.visible) {
 			TileBitmap tile = memoryCache.get(key);
 			if (tile != null) {
 				int alpha = tile.alpha(now, fadeNanos);
 				if (alpha < 255) {
 					fading = true;
-					// keep the previous content underneath while the new tile fades in
+				}
+				int effective = alpha * zoomAlpha / 255;
+				if (effective < 255) {
 					TileBitmap ancestor = findAncestor(key, 3);
 					if (ancestor != null && drawnAncestors.add(ancestor.key)) {
 						drawTile(canvas, tileBox, ancestor, 255);
 					}
 				}
-				drawTile(canvas, tileBox, tile, alpha);
+				drawTile(canvas, tileBox, tile, effective);
 				continue;
 			}
 			missing = true;
@@ -302,7 +307,9 @@ public class MapEngine {
 			QuadRect bounds = tileBounds(key);
 			List<BinaryMapDataObject> objects = dataSource.search(bounds, key.zoom);
 			long start = SystemClock.elapsedRealtime();
-			bitmap = renderer.render(key, bounds, objects);
+			synchronized (renderer) {
+				bitmap = renderer.render(key, bounds, objects);
+			}
 			stats.recordRender(SystemClock.elapsedRealtime() - start);
 		}
 		if (bitmap == null) {
@@ -352,6 +359,7 @@ public class MapEngine {
 		}
 		workers.clear();
 		dataSource.close();
+		renderer.close();
 		if (diskCache != null) {
 			diskCache.close();
 		}

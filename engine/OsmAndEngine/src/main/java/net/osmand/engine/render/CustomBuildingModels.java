@@ -18,26 +18,37 @@ public class CustomBuildingModels {
 	private final Map<Long, List<BuildingModel>> models = new HashMap<>();
 
 	public synchronized void register(long osmId, int minZoom, BuildingMesh mesh) {
+		register(osmId, minZoom, 0, mesh);
+	}
+
+	public synchronized void register(long osmId, int minZoom, float minScreenPx, BuildingMesh mesh) {
 		if (mesh == null || mesh.vertexCount == 0) {
 			return;
 		}
 		List<BuildingModel> list = models.computeIfAbsent(osmId, k -> new ArrayList<>());
-		list.add(new BuildingModel(minZoom, mesh));
-		list.sort((a, b) -> Integer.compare(b.minZoom, a.minZoom));
+		list.add(new BuildingModel(minZoom, minScreenPx, mesh));
+		list.sort((a, b) -> {
+			int byZoom = Integer.compare(b.minZoom, a.minZoom);
+			return byZoom != 0 ? byZoom : Float.compare(b.minScreenPx, a.minScreenPx);
+		});
 	}
 
-	/** Best model for the zoom, or null when the procedural path should be used. */
-	public synchronized BuildingMesh get(long osmId, int zoom) {
+	/** Best model for zoom and on-screen size, or null when the procedural path should be used. */
+	public synchronized BuildingMesh get(long osmId, int zoom, float screenPx) {
 		List<BuildingModel> list = models.get(osmId);
 		if (list == null) {
 			return null;
 		}
 		for (BuildingModel model : list) {
-			if (zoom >= model.minZoom) {
+			if (zoom >= model.minZoom && screenPx >= model.minScreenPx) {
 				return model.mesh;
 			}
 		}
 		return null;
+	}
+
+	public synchronized BuildingMesh get(long osmId, int zoom) {
+		return get(osmId, zoom, Float.MAX_VALUE);
 	}
 
 	public synchronized int size() {
@@ -50,10 +61,12 @@ public class CustomBuildingModels {
 
 	public static final class BuildingModel {
 		public final int minZoom;
+		public final float minScreenPx;
 		public final BuildingMesh mesh;
 
-		BuildingModel(int minZoom, BuildingMesh mesh) {
+		BuildingModel(int minZoom, float minScreenPx, BuildingMesh mesh) {
 			this.minZoom = minZoom;
+			this.minScreenPx = minScreenPx;
 			this.mesh = mesh;
 		}
 	}

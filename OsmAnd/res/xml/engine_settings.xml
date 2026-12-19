@@ -18,4 +18,25 @@
 		android:summaryOn="On"
 		android:summaryOff="Off" />
 
+	<SwitchPreferenceCompat
+		android:key="engine_labels"
+		android:layout="@layout/preference_switch"
+		android:title="Map labels"
+		android:summaryOn="On"
+		android:summaryOff="Off" />
+
+	<SwitchPreferenceCompat
+		android:key="engine_buildings_3d"
+		android:layout="@layout/preference_switch"
+		android:title="3D buildings"
+		android:summaryOn="On"
+		android:summaryOff="Off" />
+
+	<SwitchPreferenceCompat
+		android:key="engine_gpu_renderer"
+		android:layout="@layout/preference_switch"
+		android:title="GPU tile renderer (experimental)"
+		android:summaryOn="On"
+		android:summaryOff="Off" />
+
 </PreferenceScreen>

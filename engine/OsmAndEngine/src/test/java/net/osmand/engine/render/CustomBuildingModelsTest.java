@@ -28,6 +28,18 @@ public class CustomBuildingModelsTest {
 	}
 
 	@Test
+	public void selectsModelByScreenSize() {
+		CustomBuildingModels models = new CustomBuildingModels();
+		BuildingMesh small = BuildingMeshBuilder.build(X, Y, 40f);
+		BuildingMesh detailed = BuildingMeshBuilder.build(X, Y, 80f);
+		models.register(7L, 12, 0, small);
+		models.register(7L, 12, 120, detailed);
+
+		assertSame(small, models.get(7L, 12, 50));
+		assertSame(detailed, models.get(7L, 12, 200));
+	}
+
+	@Test
 	public void emptyMeshesAreIgnored() {
 		CustomBuildingModels models = new CustomBuildingModels();
 		models.register(1L, 10, BuildingMesh.EMPTY);

@@ -131,7 +131,7 @@ public class SimpleCanvasRenderer implements TileRenderer {
 		return bitmap;
 	}
 
-	private Styled styleOf(BinaryMapDataObject object) {
+	static Styled styleOf(BinaryMapDataObject object) {
 		int rank = Integer.MAX_VALUE;
 		int color = 0;
 		float width = 0;
@@ -319,7 +319,20 @@ public class SimpleCanvasRenderer implements TileRenderer {
 		double latitude = MapUtils.getLatitudeFromTile(key.zoom, key.y + 0.5);
 		double metersPerPixel = 156543.03392 * Math.cos(Math.toRadians(latitude))
 				/ Math.pow(2, key.zoom);
-		BuildingMesh mesh = customModels.get(styled.object.getId(), key.zoom);
+		float minX = Float.MAX_VALUE;
+		float minY = Float.MAX_VALUE;
+		float maxX = -Float.MAX_VALUE;
+		float maxY = -Float.MAX_VALUE;
+		for (int i = 0; i < styled.object.getPointsLength(); i++) {
+			float px = (float) ((styled.object.getPoint31XTile(i) - originX) * scale);
+			float py = (float) ((styled.object.getPoint31YTile(i) - originY) * scale);
+			minX = Math.min(minX, px);
+			minY = Math.min(minY, py);
+			maxX = Math.max(maxX, px);
+			maxY = Math.max(maxY, py);
+		}
+		float screenPx = Math.max(maxX - minX, maxY - minY);
+		BuildingMesh mesh = customModels.get(styled.object.getId(), key.zoom, screenPx);
 		if (mesh == null) {
 			mesh = BuildingMeshBuilder.build(styled.object, originX, originY, scale,
 					(float) Math.max(0.05, metersPerPixel));
@@ -464,7 +477,7 @@ public class SimpleCanvasRenderer implements TileRenderer {
 		}
 	}
 
-	private static final class Styled {
+	static final class Styled {
 		final BinaryMapDataObject object;
 		final int rank;
 		final int color;
