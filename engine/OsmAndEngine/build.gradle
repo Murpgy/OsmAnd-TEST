@@ -23,5 +23,8 @@ android {
 
 dependencies {
     implementation project(path: ':OsmAnd-java', configuration: 'android')
+    // Unit tests need OsmAnd-java's runtime classpath (OsmAnd-shared, trove, ...),
+    // which the custom 'android' jar configuration doesn't expose.
+    testImplementation project(':OsmAnd-java')
     testImplementation 'junit:junit:4.12'
 }
