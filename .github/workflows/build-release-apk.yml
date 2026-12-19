@@ -1,0 +1,88 @@
+name: Build release apk
+
+on:
+  [workflow_dispatch]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+
+    steps:
+    - name: checkout OsmAnd
+      uses: actions/checkout@v7
+      with:
+        path: android
+    - name: checkout OsmAnd-resources
+      uses: actions/checkout@v7
+      with:
+        repository: osmandapp/OsmAnd-resources
+        path: resources
+    - name: checkout OsmAnd-core
+      uses: actions/checkout@v7
+      with:
+        repository: osmandapp/OsmAnd-core
+        path: core
+    - name: checkout OsmAnd-core-legacy
+      uses: actions/checkout@v7
+      with:
+        repository: osmandapp/OsmAnd-core-legacy
+        path: core-legacy
+    - name: checkout OsmAnd-build
+      uses: actions/checkout@v7
+      with:
+        repository: osmandapp/OsmAnd-build
+        path: build
+    - name: checkout OsmAnd-tools
+      uses: actions/checkout@v7
+      with:
+        repository: osmandapp/OsmAnd-tools
+        path: tools
+    - name: checkout OsmAnd-misc
+      uses: actions/checkout@v7
+      with:
+        repository: osmandapp/OsmAnd-misc
+        path: misc
+
+    - name: set up JDK
+      uses: actions/setup-java@v6
+      with:
+        java-version: '17'
+        distribution: 'temurin'
+
+    - name: Add swap
+      run: |
+        FREE_GB=$(df -BG --output=avail / | tail -1 | tr -dc '0-9')
+        SWAP_GB=$(( FREE_GB > 20 ? 8 : 4 ))
+        echo "Adding ${SWAP_GB}G swap (${FREE_GB}G free on /)"
+        sudo fallocate -l ${SWAP_GB}G /swapfile
+        sudo chmod 600 /swapfile
+        sudo mkswap /swapfile
+        sudo swapon /swapfile
+        free -h
+        df -h /
+
+    - name: Configure build
+      working-directory: ./android
+      run: |
+        chmod +x gradlew
+        printf "\norg.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=1024m -Dfile.encoding=UTF-8\nkotlin.daemon.jvmargs=-Xmx2048m\n" >> gradle.properties
+        # Sign the release with the debug keystore committed in the repo (no secrets needed).
+        sed -i 's#storeFile file("/var/lib/jenkins/osmand_key")#storeFile file("../keystores/debug.keystore")#; s#storePassword System.getenv("OSMAND_APK_PASSWORD")#storePassword "android"#; s#keyAlias "osmand"#keyAlias "androiddebugkey"#; s#keyPassword System.getenv("OSMAND_APK_PASSWORD")#keyPassword "android"#' OsmAnd/build.gradle
+        grep -n "storeFile\|storePassword\|keyAlias\|keyPassword" OsmAnd/build.gradle
+
+    - name: Build release
+      working-directory: ./android
+      run: ./gradlew --stacktrace assembleNightlyFreeLegacyArm64Release
+
+    - name: Archive APK
+      if: always()
+      uses: actions/upload-artifact@v7
+      with:
+        name: release-apk
+        path: android/OsmAnd/build/outputs/apk/*/*/*.apk
+        retention-days: 90
