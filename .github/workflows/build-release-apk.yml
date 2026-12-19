@@ -56,13 +56,19 @@ jobs:
 
     - name: Add swap
       run: |
+        if swapon --show | grep -q .; then
+          echo "Swap already enabled:"
+          swapon --show
+          free -h
+          exit 0
+        fi
         FREE_GB=$(df -BG --output=avail / | tail -1 | tr -dc '0-9')
         SWAP_GB=$(( FREE_GB > 20 ? 8 : 4 ))
         echo "Adding ${SWAP_GB}G swap (${FREE_GB}G free on /)"
-        sudo fallocate -l ${SWAP_GB}G /swapfile
-        sudo chmod 600 /swapfile
-        sudo mkswap /swapfile
-        sudo swapon /swapfile
+        sudo fallocate -l ${SWAP_GB}G /swapfile-osmand || sudo dd if=/dev/zero of=/swapfile-osmand bs=1M count=$(( SWAP_GB * 1024 ))
+        sudo chmod 600 /swapfile-osmand
+        sudo mkswap /swapfile-osmand
+        sudo swapon /swapfile-osmand
         free -h
         df -h /
 
