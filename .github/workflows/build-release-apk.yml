@@ -76,7 +76,7 @@ jobs:
       working-directory: ./android
       run: |
         chmod +x gradlew
-        printf "\norg.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=1024m -Dfile.encoding=UTF-8\nkotlin.daemon.jvmargs=-Xmx2048m\n" >> gradle.properties
+        printf "\norg.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=1024m -Dfile.encoding=UTF-8\nkotlin.daemon.jvmargs=-Xmx4096m\n" >> gradle.properties
         # Sign the release with the debug keystore committed in the repo (no secrets needed).
         sed -i 's#storeFile file("/var/lib/jenkins/osmand_key")#storeFile file("../keystores/debug.keystore")#; s#storePassword System.getenv("OSMAND_APK_PASSWORD")#storePassword "android"#; s#keyAlias "osmand"#keyAlias "androiddebugkey"#; s#keyPassword System.getenv("OSMAND_APK_PASSWORD")#keyPassword "android"#' OsmAnd/build.gradle
         grep -n "storeFile\|storePassword\|keyAlias\|keyPassword" OsmAnd/build.gradle
