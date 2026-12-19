@@ -61,7 +61,11 @@ public class SimpleCanvasRenderer implements TileRenderer {
 
 	private final Path[] shadePaths = new Path[256];
 	private final boolean[] shadeUsed = new boolean[256];
-	private int drawn3d;
+	private final CustomBuildingModels customModels = new CustomBuildingModels();
+
+	public CustomBuildingModels getCustomModels() {
+		return customModels;
+	}
 
 	public SimpleCanvasRenderer(EngineConfig config) {
 		this.config = config;
@@ -83,7 +87,6 @@ public class SimpleCanvasRenderer implements TileRenderer {
 		Bitmap bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
 		Canvas canvas = new Canvas(bitmap);
 		canvas.drawColor(LAND);
-		drawn3d = 0;
 		if (objects == null || objects.isEmpty()) {
 			return bitmap;
 		}
@@ -111,9 +114,8 @@ public class SimpleCanvasRenderer implements TileRenderer {
 		lines.sort(byRank);
 
 		for (Styled styled : polygons) {
-			if (styled.rank == 20 && config.isBuildings3dEnabled() && key.zoom >= 16 && drawn3d < 250) {
+			if (styled.rank == 20 && config.isBuildings3dEnabled() && key.zoom >= 16) {
 				drawBuilding3d(canvas, styled, originX, originY, scale, key);
-				drawn3d++;
 			} else {
 				drawPolygon(canvas, styled, originX, originY, scale);
 			}
@@ -317,8 +319,11 @@ public class SimpleCanvasRenderer implements TileRenderer {
 		double latitude = MapUtils.getLatitudeFromTile(key.zoom, key.y + 0.5);
 		double metersPerPixel = 156543.03392 * Math.cos(Math.toRadians(latitude))
 				/ Math.pow(2, key.zoom);
-		BuildingMesh mesh = BuildingMeshBuilder.build(styled.object, originX, originY, scale,
-				(float) Math.max(0.05, metersPerPixel));
+		BuildingMesh mesh = customModels.get(styled.object.getId(), key.zoom);
+		if (mesh == null) {
+			mesh = BuildingMeshBuilder.build(styled.object, originX, originY, scale,
+					(float) Math.max(0.05, metersPerPixel));
+		}
 		if (mesh.vertexCount == 0) {
 			return;
 		}
