@@ -8,14 +8,21 @@ public final class TileBitmap {
 	public final TileKey key;
 	public final Bitmap bitmap;
 	public final long bytes;
+	public final java.util.List<net.osmand.engine.render.Label> labels;
 
 	private volatile long lastUsed;
 
 	private final long createdNanos = System.nanoTime();
 
 	public TileBitmap(TileKey key, Bitmap bitmap) {
+		this(key, bitmap, java.util.Collections.emptyList());
+	}
+
+	public TileBitmap(TileKey key, Bitmap bitmap,
+	                  java.util.List<net.osmand.engine.render.Label> labels) {
 		this.key = key;
 		this.bitmap = bitmap;
+		this.labels = labels != null ? labels : java.util.Collections.emptyList();
 		this.bytes = bitmap.getByteCount();
 		touch();
 	}

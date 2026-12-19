@@ -69,7 +69,7 @@ public class GlTileRenderer implements TileRenderer {
 	}
 
 	@Override
-	public Bitmap render(TileKey key, QuadRect bounds, List<BinaryMapDataObject> objects) {
+	public TileRenderResult render(TileKey key, QuadRect bounds, List<BinaryMapDataObject> objects) {
 		if (!ensureContext()) {
 			return null;
 		}
@@ -130,7 +130,7 @@ public class GlTileRenderer implements TileRenderer {
 		Bitmap bitmap = Bitmap.createBitmap(TILE, TILE, Bitmap.Config.ARGB_8888);
 		readBuffer.position(0);
 		bitmap.copyPixelsFromBuffer(readBuffer);
-		return bitmap;
+		return new TileRenderResult(bitmap, java.util.Collections.emptyList());
 	}
 
 	private void addPolygon(BinaryMapDataObject object, SimpleCanvasRenderer.Styled styled,

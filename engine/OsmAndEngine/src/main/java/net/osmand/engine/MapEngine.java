@@ -15,7 +15,10 @@ import net.osmand.data.RotatedTileBox;
 import net.osmand.engine.cache.BitmapLruCache;
 import net.osmand.engine.cache.TileDiskCache;
 import net.osmand.engine.data.MapDataSource;
+import net.osmand.engine.render.TileGeometry;
+import net.osmand.engine.render.TileRenderResult;
 import net.osmand.engine.render.TileRenderer;
+import net.osmand.engine.render.ViewportLabelLayer;
 import net.osmand.util.MapUtils;
 
 import java.util.ArrayList;
@@ -68,6 +71,7 @@ public class MapEngine {
 	private final Paint bitmapPaint = new Paint(Paint.FILTER_BITMAP_FLAG);
 	private final Paint backgroundPaint = new Paint();
 	private final RectF tileRect = new RectF();
+	private final ViewportLabelLayer labelLayer = new ViewportLabelLayer();
 
 	private final List<Thread> workers = new ArrayList<>();
 	private volatile boolean stopped;
@@ -162,6 +166,9 @@ public class MapEngine {
 		if (missing) {
 			ensureRequested(cover.visible, centerTileX, centerTileY);
 		}
+		if (config.isLabelsEnabled()) {
+			labelLayer.draw(canvas, tileBox, cover.visible, memoryCache, config.isNightMode());
+		}
 		return fading;
 	}
 
@@ -200,12 +207,7 @@ public class MapEngine {
 	}
 
 	private void drawTile(Canvas canvas, RotatedTileBox tileBox, TileBitmap tile, int alpha) {
-		int z = tile.key.zoom;
-		float left = tileBox.getPixXFromLonNoRot(MapUtils.getLongitudeFromTile(z, tile.key.x));
-		float right = tileBox.getPixXFromLonNoRot(MapUtils.getLongitudeFromTile(z, tile.key.x + 1));
-		float top = tileBox.getPixYFromLatNoRot(MapUtils.getLatitudeFromTile(z, tile.key.y));
-		float bottom = tileBox.getPixYFromLatNoRot(MapUtils.getLatitudeFromTile(z, tile.key.y + 1));
-		tileRect.set(left, top, right, bottom);
+		TileGeometry.tileRect(tileRect, tileBox, tile.key);
 		bitmapPaint.setAlpha(alpha);
 		canvas.drawBitmap(tile.bitmap, null, tileRect, bitmapPaint);
 	}
@@ -301,6 +303,7 @@ public class MapEngine {
 		}
 		Bitmap bitmap = diskCache != null ? diskCache.get(key) : null;
 		boolean fromDisk = bitmap != null;
+		TileRenderResult result = null;
 		if (fromDisk) {
 			stats.recordDiskHit();
 		} else {
@@ -308,14 +311,18 @@ public class MapEngine {
 			List<BinaryMapDataObject> objects = dataSource.search(bounds, key.zoom);
 			long start = SystemClock.elapsedRealtime();
 			synchronized (renderer) {
-				bitmap = renderer.render(key, bounds, objects);
+				result = renderer.render(key, bounds, objects);
 			}
 			stats.recordRender(SystemClock.elapsedRealtime() - start);
+			if (result != null) {
+				bitmap = result.bitmap;
+			}
 		}
 		if (bitmap == null) {
 			return;
 		}
-		memoryCache.put(new TileBitmap(key, bitmap));
+		memoryCache.put(new TileBitmap(key, bitmap,
+				result != null ? result.labels : Collections.emptyList()));
 		if (diskCache != null && !fromDisk) {
 			diskCache.put(key, bitmap);
 		}

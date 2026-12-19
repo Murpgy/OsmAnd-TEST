@@ -6,7 +6,6 @@ import android.graphics.DashPathEffect;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.Path.FillType;
-import android.graphics.Typeface;
 
 import net.osmand.binary.BinaryMapDataObject;
 import net.osmand.binary.BinaryMapIndexReader.TagValuePair;
@@ -51,12 +50,7 @@ public class SimpleCanvasRenderer implements TileRenderer {
 	private final Path path = new Path();
 	private final DashPathEffect boundaryDash = new DashPathEffect(new float[] {6, 4}, 0);
 
-	private final LabelPlacer labelPlacer =
-			new LabelPlacer(EngineConfig.TILE_SIZE, EngineConfig.TILE_SIZE, 24, 2);
-	private final LabelLayoutCache labelLayouts = new LabelLayoutCache();
-	private final Paint labelPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-	private final Paint labelHaloPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-	private final List<LabelCandidate> labels = new ArrayList<>();
+	private final List<Label> labels = new ArrayList<>();
 	private final Set<String> labelTexts = new HashSet<>();
 
 	private final Path[] shadePaths = new Path[256];
@@ -82,24 +76,20 @@ public class SimpleCanvasRenderer implements TileRenderer {
 		strokePaint.setStrokeCap(Paint.Cap.ROUND);
 		strokePaint.setStrokeJoin(Paint.Join.ROUND);
 		fillPaint.setStyle(Paint.Style.FILL);
-		Typeface typeface = Typeface.create("sans-serif", Typeface.NORMAL);
-		labelPaint.setTypeface(typeface);
-		labelHaloPaint.setTypeface(typeface);
-		labelHaloPaint.setStyle(Paint.Style.STROKE);
-		labelHaloPaint.setStrokeWidth(2.5f);
-		labelHaloPaint.setColor(0xFFFFFFFF);
 		styleEvaluator = config.getRenderingRules() != null
 				? new RuleStyleEvaluator(config.getRenderingRules()) : null;
 	}
 
 	@Override
-	public Bitmap render(TileKey key, QuadRect bounds, List<BinaryMapDataObject> objects) {
+	public TileRenderResult render(TileKey key, QuadRect bounds, List<BinaryMapDataObject> objects) {
 		int size = EngineConfig.TILE_SIZE;
 		Bitmap bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
 		Canvas canvas = new Canvas(bitmap);
+		labels.clear();
+		labelTexts.clear();
 		canvas.drawColor(config.isNightMode() ? 0xFF1A1A1A : LAND);
 		if (objects == null || objects.isEmpty()) {
-			return bitmap;
+			return new TileRenderResult(bitmap, new ArrayList<>());
 		}
 
 		double span31 = 1L << (31 - key.zoom);
@@ -144,10 +134,7 @@ public class SimpleCanvasRenderer implements TileRenderer {
 			}
 			collectLabel(styled, originX, originY, scale, key.zoom);
 		}
-		if (config.isLabelsEnabled()) {
-			drawLabels(canvas);
-		}
-		return bitmap;
+		return new TileRenderResult(bitmap, new ArrayList<>(labels));
 	}
 
 	static Styled styleOf(BinaryMapDataObject object) {
@@ -527,63 +514,7 @@ public class SimpleCanvasRenderer implements TileRenderer {
 		if (x < 4 || y < 4 || x > EngineConfig.TILE_SIZE - 4 || y > EngineConfig.TILE_SIZE - 4) {
 			return;
 		}
-		labels.add(new LabelCandidate(name, x, y, size, color, priority, angle));
-	}
-
-	private void drawLabels(Canvas canvas) {
-		if (labels.isEmpty()) {
-			labelTexts.clear();
-			return;
-		}
-		labels.sort((a, b) -> Integer.compare(b.priority, a.priority));
-		labelPlacer.reset();
-		int maxWidth = EngineConfig.TILE_SIZE - 8;
-		for (LabelCandidate label : labels) {
-			LabelLayoutCache.Layout layout = labelLayouts.layout(label.text, label.size, maxWidth);
-			int w = (int) Math.ceil(layout.width);
-			int h = (int) Math.ceil(layout.height);
-			int left = (int) (label.x - w / 2f);
-			int top = (int) (label.y - h / 2f);
-			if (left < 2 || top < 2 || left + w > maxWidth || top + h > EngineConfig.TILE_SIZE - 2) {
-				continue;
-			}
-			if (!labelPlacer.place(left, top, w, h)) {
-				continue;
-			}
-			float baseline = top + layout.baseline;
-			int save = canvas.save();
-			if (label.angle != 0) {
-				canvas.rotate(label.angle, left + w / 2f, top + h / 2f);
-			}
-			labelPaint.setTextSize(label.size);
-			labelPaint.setColor(label.color);
-			labelHaloPaint.setTextSize(label.size);
-			canvas.drawText(layout.text, left, baseline, labelHaloPaint);
-			canvas.drawText(layout.text, left, baseline, labelPaint);
-			canvas.restoreToCount(save);
-		}
-		labels.clear();
-		labelTexts.clear();
-	}
-
-	private static final class LabelCandidate {
-		final String text;
-		final float x;
-		final float y;
-		final float size;
-		final int color;
-		final int priority;
-		final float angle;
-
-		LabelCandidate(String text, float x, float y, float size, int color, int priority, float angle) {
-			this.text = text;
-			this.x = x;
-			this.y = y;
-			this.size = size;
-			this.color = color;
-			this.priority = priority;
-			this.angle = angle;
-		}
+		labels.add(new Label(name, x, y, size, color, priority, angle));
 	}
 
 	static final class Styled {
