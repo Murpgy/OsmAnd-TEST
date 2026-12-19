@@ -39,4 +39,11 @@
 		android:summaryOn="On"
 		android:summaryOff="Off" />
 
+	<SwitchPreferenceCompat
+		android:key="engine_gl_window"
+		android:layout="@layout/preference_switch"
+		android:title="GL window renderer (experimental)"
+		android:summaryOn="On"
+		android:summaryOff="Off" />
+
 </PreferenceScreen>

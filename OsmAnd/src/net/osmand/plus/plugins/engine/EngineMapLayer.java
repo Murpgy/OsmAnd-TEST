@@ -3,6 +3,8 @@ package net.osmand.plus.plugins.engine;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.util.Log;
+import android.view.View;
+import android.view.ViewGroup;
 
 import androidx.annotation.NonNull;
 
@@ -14,10 +16,13 @@ import net.osmand.engine.EngineConfig;
 import net.osmand.engine.MapEngine;
 import net.osmand.engine.VsyncFrameScheduler;
 import net.osmand.engine.data.ObfMapDataSource;
+import net.osmand.engine.render.GlMapView;
 import net.osmand.engine.render.GlTileRenderer;
 import net.osmand.engine.render.SimpleCanvasRenderer;
 import net.osmand.engine.render.TileRenderer;
 import net.osmand.plus.OsmandApplication;
+import net.osmand.plus.R;
+import net.osmand.plus.activities.MapActivity;
 import net.osmand.plus.plugins.PluginsHelper;
 import net.osmand.plus.render.RenderingIcons;
 import net.osmand.plus.views.OsmandMapTileView;
@@ -46,6 +51,8 @@ public class EngineMapLayer extends OsmandMapLayer {
 	private boolean forceNextFrame;
 	private boolean fadingNow;
 	private long fadeStartedNanos;
+	private GlMapView glView;
+	private final List<GlMapView.DrawTile> glTiles = new ArrayList<>();
 
 	public EngineMapLayer(@NonNull Context context) {
 		super(context);
@@ -139,7 +146,20 @@ public class EngineMapLayer extends OsmandMapLayer {
 		}
 		MapEngine current = engine;
 		if (current != null) {
-			fadingNow = current.draw(canvas, tileBox);
+			GlMapView gl = glView;
+			if (gl != null) {
+				glTiles.clear();
+				fadingNow = current.draw(canvas, tileBox,
+						(key, bitmap, corners, alpha) ->
+								glTiles.add(new GlMapView.DrawTile(key, bitmap, corners, alpha)));
+				OsmandApplication app = getApplication();
+				gl.submit(tileBox.getPixWidth(), tileBox.getPixHeight(),
+						app.getDaynightHelper().isNightMode(app.getSettings().getApplicationMode(),
+								net.osmand.plus.settings.enums.ThemeUsageContext.MAP, true),
+						glTiles);
+			} else {
+				fadingNow = current.draw(canvas, tileBox);
+			}
 			if (fadingNow && !vsync.isRunning()) {
 				fadeStartedNanos = now;
 				vsync.start();
@@ -168,12 +188,43 @@ public class EngineMapLayer extends OsmandMapLayer {
 
 	@Override
 	public void destroyLayer() {
+		detachGlView();
 		MapEngine current = engine;
 		engine = null;
 		if (current != null) {
 			current.close();
 		}
 		super.destroyLayer();
+	}
+
+	/**
+	 * Inserts the GL window renderer above the stock map surface and below the canvas
+	 * overlay. Input is forwarded to OsmAnd's map view, so camera ownership stays with
+	 * the existing interaction loop while drawing happens on the GPU.
+	 */
+	public void attachGlView(@NonNull MapActivity activity) {
+		if (glView != null || !getApplication().useOpenGlRenderer()) {
+			return;
+		}
+		View mapSurface = activity.findViewById(R.id.MapView);
+		if (mapSurface == null || !(mapSurface.getParent() instanceof ViewGroup)) {
+			return;
+		}
+		ViewGroup parent = (ViewGroup) mapSurface.getParent();
+		GlMapView gl = new GlMapView(activity);
+		gl.setOnTouchListener((v, event) -> view != null && view.onTouchEvent(event));
+		int index = Math.min(1, parent.getChildCount());
+		parent.addView(gl, index, new ViewGroup.LayoutParams(
+				ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+		glView = gl;
+	}
+
+	public void detachGlView() {
+		GlMapView gl = glView;
+		glView = null;
+		if (gl != null && gl.getParent() instanceof ViewGroup) {
+			((ViewGroup) gl.getParent()).removeView(gl);
+		}
 	}
 
 	public void reloadEngine() {

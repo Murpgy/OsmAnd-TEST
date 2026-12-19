@@ -27,6 +27,7 @@ public class EnginePlugin extends OsmandPlugin {
 	public static final String PREF_BUILDINGS_3D = "engine_buildings_3d";
 	public static final String PREF_LABELS = "engine_labels";
 	public static final String PREF_GPU = "engine_gpu_renderer";
+	public static final String PREF_GL_WINDOW = "engine_gl_window";
 
 	private final CommonPreference<Integer> memoryCacheMb;
 	private final CommonPreference<Integer> diskCacheMb;
@@ -34,6 +35,7 @@ public class EnginePlugin extends OsmandPlugin {
 	private final CommonPreference<Boolean> buildings3d;
 	private final CommonPreference<Boolean> labels;
 	private final CommonPreference<Boolean> gpuRenderer;
+	private final CommonPreference<Boolean> glWindow;
 
 	private EngineMapLayer layer;
 
@@ -45,12 +47,14 @@ public class EnginePlugin extends OsmandPlugin {
 		buildings3d = settings.registerBooleanPreference(PREF_BUILDINGS_3D, true).cache();
 		labels = settings.registerBooleanPreference(PREF_LABELS, true).cache();
 		gpuRenderer = settings.registerBooleanPreference(PREF_GPU, false).cache();
+		glWindow = settings.registerBooleanPreference(PREF_GL_WINDOW, false).cache();
 		pluginPreferences.add(memoryCacheMb);
 		pluginPreferences.add(diskCacheMb);
 		pluginPreferences.add(prefetch);
 		pluginPreferences.add(buildings3d);
 		pluginPreferences.add(labels);
 		pluginPreferences.add(gpuRenderer);
+		pluginPreferences.add(glWindow);
 	}
 
 	@Override
@@ -140,5 +144,25 @@ public class EnginePlugin extends OsmandPlugin {
 
 	public CommonPreference<Boolean> getGpuRenderer() {
 		return gpuRenderer;
+	}
+
+	public CommonPreference<Boolean> getGlWindow() {
+		return glWindow;
+	}
+
+	@Override
+	public void mapActivityCreate(@NonNull MapActivity activity) {
+		EngineMapLayer layer = activity.getMapView().getLayerByClass(EngineMapLayer.class);
+		if (layer != null && glWindow.get()) {
+			layer.attachGlView(activity);
+		}
+	}
+
+	@Override
+	public void mapActivityDestroy(@NonNull MapActivity activity) {
+		EngineMapLayer layer = activity.getMapView().getLayerByClass(EngineMapLayer.class);
+		if (layer != null) {
+			layer.detachGlView();
+		}
 	}
 }

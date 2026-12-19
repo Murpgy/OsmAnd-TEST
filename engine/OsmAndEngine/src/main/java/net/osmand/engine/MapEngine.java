@@ -52,6 +52,11 @@ public class MapEngine {
 		void onTilesUpdated();
 	}
 
+	/** Optional GPU/window sink: receives ready tiles instead of the canvas. */
+	public interface TileSink {
+		void onTile(TileKey key, Bitmap bitmap, float[] corners, int alpha);
+	}
+
 	private final EngineConfig config;
 	private final MapDataSource dataSource;
 	private final TileRenderer renderer;
@@ -108,12 +113,18 @@ public class MapEngine {
 	}
 
 	public boolean draw(Canvas canvas, RotatedTileBox tileBox) {
+		return draw(canvas, tileBox, null);
+	}
+
+	public boolean draw(Canvas canvas, RotatedTileBox tileBox, TileSink sink) {
 		int width = tileBox.getPixWidth();
 		int height = tileBox.getPixHeight();
 		if (width <= 0 || height <= 0) {
 			return false;
 		}
-		canvas.drawRect(0, 0, width, height, backgroundPaint);
+		if (sink == null) {
+			canvas.drawRect(0, 0, width, height, backgroundPaint);
+		}
 
 		QuadRect bounds = tileBox.getLatLonBounds();
 		ViewportTileCover cover = ViewportTileCover.compute(bounds,
@@ -151,16 +162,16 @@ public class MapEngine {
 				if (effective < 255) {
 					TileBitmap ancestor = findAncestor(key, 3);
 					if (ancestor != null && drawnAncestors.add(ancestor.key)) {
-						drawTile(canvas, tileBox, ancestor, 255);
+						drawTile(canvas, tileBox, ancestor, 255, sink);
 					}
 				}
-				drawTile(canvas, tileBox, tile, effective);
+				drawTile(canvas, tileBox, tile, effective, sink);
 				continue;
 			}
 			missing = true;
 			TileBitmap ancestor = findAncestor(key, 3);
 			if (ancestor != null && drawnAncestors.add(ancestor.key)) {
-				drawTile(canvas, tileBox, ancestor, 255);
+				drawTile(canvas, tileBox, ancestor, 255, sink);
 			}
 		}
 		if (missing) {
@@ -206,10 +217,22 @@ public class MapEngine {
 		}
 	}
 
-	private void drawTile(Canvas canvas, RotatedTileBox tileBox, TileBitmap tile, int alpha) {
+	private void drawTile(Canvas canvas, RotatedTileBox tileBox, TileBitmap tile, int alpha, TileSink sink) {
+		if (sink != null) {
+			sink.onTile(tile.key, tile.bitmap, screenCorners(tileBox, tile.key), alpha);
+			return;
+		}
 		TileGeometry.tileRect(tileRect, tileBox, tile.key);
 		bitmapPaint.setAlpha(alpha);
 		canvas.drawBitmap(tile.bitmap, null, tileRect, bitmapPaint);
+	}
+
+	private float[] screenCorners(RotatedTileBox tileBox, TileKey key) {
+		float x0 = tileBox.getPixXFromTile(key.x, key.y, key.zoom);
+		float y0 = tileBox.getPixYFromTile(key.x, key.y, key.zoom);
+		float x1 = tileBox.getPixXFromTile(key.x + 1, key.y + 1, key.zoom);
+		float y1 = tileBox.getPixYFromTile(key.x + 1, key.y + 1, key.zoom);
+		return new float[] {x0, y0, x1, y0, x1, y1, x0, y1};
 	}
 
 	private double distance(TileKey key, double centerX, double centerY) {
