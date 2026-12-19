@@ -1,0 +1,68 @@
+name: Engine tests
+
+on:
+  [workflow_dispatch]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+
+    steps:
+    - name: checkout OsmAnd
+      uses: actions/checkout@v7
+      with:
+        path: android
+    - name: checkout OsmAnd-resources
+      uses: actions/checkout@v7
+      with:
+        repository: osmandapp/OsmAnd-resources
+        path: resources
+    - name: checkout OsmAnd-core
+      uses: actions/checkout@v7
+      with:
+        repository: osmandapp/OsmAnd-core
+        path: core
+    - name: checkout OsmAnd-core-legacy
+      uses: actions/checkout@v7
+      with:
+        repository: osmandapp/OsmAnd-core-legacy
+        path: core-legacy
+    - name: checkout OsmAnd-build
+      uses: actions/checkout@v7
+      with:
+        repository: osmandapp/OsmAnd-build
+        path: build
+    - name: checkout OsmAnd-tools
+      uses: actions/checkout@v7
+      with:
+        repository: osmandapp/OsmAnd-tools
+        path: tools
+    - name: checkout OsmAnd-misc
+      uses: actions/checkout@v7
+      with:
+        repository: osmandapp/OsmAnd-misc
+        path: misc
+
+    - name: set up JDK
+      uses: actions/setup-java@v6
+      with:
+        java-version: '17'
+        distribution: 'temurin'
+
+    - name: Run engine tests
+      working-directory: ./android
+      run: |
+        chmod +x gradlew
+        printf "\norg.gradle.jvmargs=-Xmx4096m -Dfile.encoding=UTF-8\n" >> gradle.properties
+        ./gradlew --stacktrace :engine:OsmAndEngine:test
+
+    - name: Print test results
+      if: failure()
+      run: |
+        find android/engine/OsmAndEngine/build/test-results -name "*.xml" -exec cat {} \; || true
+        find android/engine/OsmAndEngine/build/reports/tests -name "*.html" | head
