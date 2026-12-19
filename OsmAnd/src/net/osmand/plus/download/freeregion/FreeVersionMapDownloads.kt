@@ -51,7 +51,8 @@ class FreeVersionMapDownloads(private val app: OsmandApplication) {
 		app.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
 
 	val isFreeVersion: Boolean
-		get() = !InAppPurchaseUtils.isPaidVersion(app)
+		// Fork: developer/nightly builds are unlimited for debugging, no free-region limit.
+		get() = !InAppPurchaseUtils.isPaidVersion(app) && !Version.isDeveloperVersion(app)
 
 	/**
 	 * The region tree is loaded in the background on app start. Before that no map has a region and
