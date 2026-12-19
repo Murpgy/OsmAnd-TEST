@@ -432,13 +432,26 @@ public class SimpleCanvasRenderer implements TileRenderer {
 		float size;
 		int color;
 		int priority;
+		float angle = 0;
 		if (styled.road) {
 			if (zoom < 13 || object.getPointsLength() < 2) {
 				return;
 			}
 			int middle = object.getPointsLength() / 2;
-			x = (float) ((object.getPoint31XTile(middle) - originX) * scale);
-			y = (float) ((object.getPoint31YTile(middle) - originY) * scale);
+			int i1 = Math.max(0, middle - 1);
+			int i2 = Math.min(object.getPointsLength() - 1, middle + 1);
+			float x1 = (float) ((object.getPoint31XTile(i1) - originX) * scale);
+			float y1 = (float) ((object.getPoint31YTile(i1) - originY) * scale);
+			float x2 = (float) ((object.getPoint31XTile(i2) - originX) * scale);
+			float y2 = (float) ((object.getPoint31YTile(i2) - originY) * scale);
+			x = (x1 + x2) / 2f;
+			y = (y1 + y2) / 2f;
+			angle = (float) Math.toDegrees(Math.atan2(y2 - y1, x2 - x1));
+			if (angle > 90) {
+				angle -= 180;
+			} else if (angle < -90) {
+				angle += 180;
+			}
 			size = 10f;
 			color = 0xFF4A4A4A;
 			priority = 1000 + styled.rank;
@@ -466,7 +479,7 @@ public class SimpleCanvasRenderer implements TileRenderer {
 		if (x < 4 || y < 4 || x > EngineConfig.TILE_SIZE - 4 || y > EngineConfig.TILE_SIZE - 4) {
 			return;
 		}
-		labels.add(new LabelCandidate(name, x, y, size, color, priority));
+		labels.add(new LabelCandidate(name, x, y, size, color, priority, angle));
 	}
 
 	private void drawLabels(Canvas canvas) {
@@ -490,11 +503,16 @@ public class SimpleCanvasRenderer implements TileRenderer {
 				continue;
 			}
 			float baseline = top + layout.baseline;
+			int save = canvas.save();
+			if (label.angle != 0) {
+				canvas.rotate(label.angle, left + w / 2f, top + h / 2f);
+			}
 			labelPaint.setTextSize(label.size);
 			labelPaint.setColor(label.color);
 			labelHaloPaint.setTextSize(label.size);
 			canvas.drawText(layout.text, left, baseline, labelHaloPaint);
 			canvas.drawText(layout.text, left, baseline, labelPaint);
+			canvas.restoreToCount(save);
 		}
 		labels.clear();
 		labelTexts.clear();
@@ -507,14 +525,16 @@ public class SimpleCanvasRenderer implements TileRenderer {
 		final float size;
 		final int color;
 		final int priority;
+		final float angle;
 
-		LabelCandidate(String text, float x, float y, float size, int color, int priority) {
+		LabelCandidate(String text, float x, float y, float size, int color, int priority, float angle) {
 			this.text = text;
 			this.x = x;
 			this.y = y;
 			this.size = size;
 			this.color = color;
 			this.priority = priority;
+			this.angle = angle;
 		}
 	}
 
