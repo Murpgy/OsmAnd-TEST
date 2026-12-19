@@ -16,6 +16,7 @@ import java.util.Set;
 public class ViewportTileCoverTest {
 
 	private static final QuadRect BERLIN = new QuadRect(13.30, 52.62, 13.50, 52.42);
+	private static final QuadRect BERLIN_SMALL = new QuadRect(13.39, 52.53, 13.41, 52.51);
 	private static final LatLon BERLIN_CENTER = new LatLon(52.52, 13.40);
 
 	@Test
@@ -52,28 +53,33 @@ public class ViewportTileCoverTest {
 
 	@Test
 	public void signatureChangesWithViewport() {
-		ViewportTileCover a = ViewportTileCover.compute(BERLIN, 15, 17, 1, 400, BERLIN_CENTER, true);
-		ViewportTileCover b = ViewportTileCover.compute(BERLIN, 16, 17, 1, 400, BERLIN_CENTER, true);
+		ViewportTileCover a = ViewportTileCover.compute(BERLIN_SMALL, 15, 17, 1, 400, BERLIN_CENTER, true);
+		ViewportTileCover b = ViewportTileCover.compute(BERLIN_SMALL, 16, 17, 1, 400, BERLIN_CENTER, true);
 		assertTrue(a.signature() != b.signature());
 	}
 
 	@Test
 	public void benchmarkCoverComputation() {
-		int warmup = 2_000;
-		int iterations = 20_000;
-		for (int i = 0; i < warmup; i++) {
-			ViewportTileCover.compute(BERLIN, 15, 17, 1, 400, BERLIN_CENTER, true);
-		}
-		long tiles = 0;
-		long start = System.nanoTime();
-		for (int i = 0; i < iterations; i++) {
-			ViewportTileCover cover = ViewportTileCover.compute(BERLIN, 15, 17, 1, 400,
+		int warmup = 1_000;
+		int iterations = 10_000;
+		for (int zoom : new int[] {5, 10, 15, 18}) {
+			for (int i = 0; i < warmup; i++) {
+				ViewportTileCover.compute(BERLIN_SMALL, zoom, 17, 1, 400, BERLIN_CENTER, true);
+			}
+			long tiles = 0;
+			long start = System.nanoTime();
+			for (int i = 0; i < iterations; i++) {
+				ViewportTileCover cover = ViewportTileCover.compute(BERLIN_SMALL, zoom, 17, 1, 400,
+						BERLIN_CENTER, true);
+				tiles += cover.visible.size();
+			}
+			long elapsed = System.nanoTime() - start;
+			ViewportTileCover sample = ViewportTileCover.compute(BERLIN_SMALL, zoom, 17, 1, 400,
 					BERLIN_CENTER, true);
-			tiles += cover.visible.size();
+			System.out.printf(Locale.ROOT,
+					"ViewportTileCover z%d (effective z%d): %.2f us/op, %.1f tiles/op%n",
+					zoom, sample.zoom, elapsed / 1000.0 / iterations, tiles / (double) iterations);
+			assertTrue(tiles > 0);
 		}
-		long elapsed = System.nanoTime() - start;
-		System.out.printf(Locale.ROOT, "ViewportTileCover: %.2f us/op, %.1f tiles/op (%d ops)%n",
-				elapsed / 1000.0 / iterations, tiles / (double) iterations, iterations);
-		assertTrue(tiles > 0);
 	}
 }
