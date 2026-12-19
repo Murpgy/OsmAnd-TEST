@@ -16,6 +16,10 @@ public class EngineConfig {
 	private boolean prefetchEnabled = true;
 	private int maxTileZoom = DEFAULT_TILE_ZOOM;
 	private int maxTileCount = 400;
+	private int workerThreads = 2;
+	private int fadeDurationMs = 180;
+	private boolean labelsEnabled = true;
+	private boolean buildings3dEnabled = true;
 	private java.io.File diskCacheDir;
 
 	public java.io.File getDiskCacheDir() {
@@ -74,6 +78,42 @@ public class EngineConfig {
 
 	public int getMaxTileCount() {
 		return maxTileCount;
+	}
+
+	public int getWorkerThreads() {
+		return workerThreads;
+	}
+
+	public EngineConfig setWorkerThreads(int workerThreads) {
+		this.workerThreads = Math.max(1, workerThreads);
+		return this;
+	}
+
+	public int getFadeDurationMs() {
+		return fadeDurationMs;
+	}
+
+	public EngineConfig setFadeDurationMs(int fadeDurationMs) {
+		this.fadeDurationMs = Math.max(0, fadeDurationMs);
+		return this;
+	}
+
+	public boolean isLabelsEnabled() {
+		return labelsEnabled;
+	}
+
+	public EngineConfig setLabelsEnabled(boolean labelsEnabled) {
+		this.labelsEnabled = labelsEnabled;
+		return this;
+	}
+
+	public boolean isBuildings3dEnabled() {
+		return buildings3dEnabled;
+	}
+
+	public EngineConfig setBuildings3dEnabled(boolean buildings3dEnabled) {
+		this.buildings3dEnabled = buildings3dEnabled;
+		return this;
 	}
 
 	public long getMemoryCacheBytes() {

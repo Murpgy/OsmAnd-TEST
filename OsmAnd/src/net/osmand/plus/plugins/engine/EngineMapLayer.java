@@ -2,6 +2,8 @@ package net.osmand.plus.plugins.engine;
 
 import android.content.Context;
 import android.graphics.Canvas;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.Log;
 
 import androidx.annotation.NonNull;
@@ -32,6 +34,7 @@ import java.util.List;
 public class EngineMapLayer extends OsmandMapLayer {
 
 	private static final String TAG = "EngineMapLayer";
+	private static final long FADE_FRAME_MS = 16;
 
 	private MapEngine engine;
 	private AdaptiveFrameRateController frameRate;
@@ -39,6 +42,8 @@ public class EngineMapLayer extends OsmandMapLayer {
 	private double lastZoom;
 	private float lastRotate;
 	private boolean forceNextFrame;
+	private boolean fadeScheduled;
+	private final Handler uiHandler = new Handler(Looper.getMainLooper());
 
 	public EngineMapLayer(@NonNull Context context) {
 		super(context);
@@ -60,7 +65,7 @@ public class EngineMapLayer extends OsmandMapLayer {
 		frameRate = AdaptiveFrameRateController.forDisplay(60);
 		lastCenter = null;
 		try {
-			ObfMapDataSource dataSource = new ObfMapDataSource(mapFiles);
+			ObfMapDataSource dataSource = new ObfMapDataSource(mapFiles, config.getWorkerThreads());
 			SimpleCanvasRenderer renderer = new SimpleCanvasRenderer(config);
 			engine = new MapEngine(config, dataSource, renderer, () -> {
 				// Content changed: allow exactly one frame even when the camera is idle.
@@ -117,8 +122,25 @@ public class EngineMapLayer extends OsmandMapLayer {
 		}
 		MapEngine current = engine;
 		if (current != null) {
-			current.draw(canvas, tileBox);
+			boolean fading = current.draw(canvas, tileBox);
+			if (fading) {
+				scheduleFadeFrame();
+			}
 		}
+	}
+
+	private void scheduleFadeFrame() {
+		if (fadeScheduled) {
+			return;
+		}
+		fadeScheduled = true;
+		uiHandler.postDelayed(() -> {
+			fadeScheduled = false;
+			if (view != null) {
+				forceNextFrame = true;
+				view.refreshMap();
+			}
+		}, FADE_FRAME_MS);
 	}
 
 	@Override

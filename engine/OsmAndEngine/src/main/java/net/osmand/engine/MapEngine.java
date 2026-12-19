@@ -30,8 +30,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 /**
  * Independent tile engine. Owns:
  * <ul>
- *   <li>a viewport-to-tile-cover computation with parent-tile fallback,</li>
- *   <li>a single render worker with a priority queue (visible first, prefetch last,
+ *   <li>a viewport-to-tile-cover computation with multi-level ancestor fallback,</li>
+ *   <li>a pool of render workers with a priority queue (visible first, prefetch last,
  *       cancellable when the viewport moves),</li>
  *   <li>a byte-budgeted memory LRU and a persistent disk cache, so panning never
  *       re-renders what is already cached,</li>
@@ -69,7 +69,7 @@ public class MapEngine {
 	private final Paint backgroundPaint = new Paint();
 	private final RectF tileRect = new RectF();
 
-	private Thread worker;
+	private final List<Thread> workers = new ArrayList<>();
 	private volatile boolean stopped;
 	private long viewportSignature = Long.MIN_VALUE;
 
@@ -85,10 +85,14 @@ public class MapEngine {
 	}
 
 	public void start() {
-		worker = new Thread(this::workerLoop, "engine-tile-worker");
-		worker.setDaemon(true);
-		worker.setPriority(Thread.NORM_PRIORITY - 1);
-		worker.start();
+		int count = config.getWorkerThreads();
+		for (int i = 0; i < count; i++) {
+			Thread worker = new Thread(this::workerLoop, "engine-tile-worker-" + i);
+			worker.setDaemon(true);
+			worker.setPriority(Thread.NORM_PRIORITY - 1);
+			worker.start();
+			workers.add(worker);
+		}
 	}
 
 	public EngineStats getStats() {
@@ -99,11 +103,11 @@ public class MapEngine {
 		return memoryCache;
 	}
 
-	public void draw(Canvas canvas, RotatedTileBox tileBox) {
+	public boolean draw(Canvas canvas, RotatedTileBox tileBox) {
 		int width = tileBox.getPixWidth();
 		int height = tileBox.getPixHeight();
 		if (width <= 0 || height <= 0) {
-			return;
+			return false;
 		}
 		canvas.drawRect(0, 0, width, height, backgroundPaint);
 
@@ -112,7 +116,7 @@ public class MapEngine {
 				(int) Math.round(tileBox.getZoom()), config.getMaxTileZoom(), STYLE_VERSION,
 				config.getMaxTileCount(), tileBox.getCenterLatLon(), config.isPrefetchEnabled());
 		if (cover.visible.isEmpty()) {
-			return;
+			return false;
 		}
 
 		double centerTileX = MapUtils.getTileNumberX(cover.zoom, tileBox.getCenterLatLon().getLongitude());
@@ -126,29 +130,46 @@ public class MapEngine {
 
 		Set<TileKey> drawnAncestors = new HashSet<>();
 		boolean missing = false;
+		boolean fading = false;
+		long now = System.nanoTime();
+		long fadeNanos = config.getFadeDurationMs() * 1_000_000L;
 		for (TileKey key : cover.visible) {
 			TileBitmap tile = memoryCache.get(key);
 			if (tile != null) {
-				drawTile(canvas, tileBox, tile);
+				int alpha = tile.alpha(now, fadeNanos);
+				if (alpha < 255) {
+					fading = true;
+					// keep the previous content underneath while the new tile fades in
+					TileBitmap ancestor = findAncestor(key, 3);
+					if (ancestor != null && drawnAncestors.add(ancestor.key)) {
+						drawTile(canvas, tileBox, ancestor, 255);
+					}
+				}
+				drawTile(canvas, tileBox, tile, alpha);
 				continue;
 			}
 			missing = true;
-			TileKey ancestor = key.parent();
-			int level = 0;
-			while (ancestor != null && level < 3 && !memoryCache.contains(ancestor)) {
-				ancestor = ancestor.parent();
-				level++;
-			}
-			if (ancestor != null && drawnAncestors.add(ancestor)) {
-				TileBitmap fallback = memoryCache.get(ancestor);
-				if (fallback != null) {
-					drawTile(canvas, tileBox, fallback);
-				}
+			TileBitmap ancestor = findAncestor(key, 3);
+			if (ancestor != null && drawnAncestors.add(ancestor.key)) {
+				drawTile(canvas, tileBox, ancestor, 255);
 			}
 		}
 		if (missing) {
 			ensureRequested(cover.visible, centerTileX, centerTileY);
 		}
+		return fading;
+	}
+
+	private TileBitmap findAncestor(TileKey key, int maxLevels) {
+		TileKey ancestor = key.parent();
+		for (int level = 0; ancestor != null && level < maxLevels; level++) {
+			TileBitmap tile = memoryCache.get(ancestor);
+			if (tile != null) {
+				return tile;
+			}
+			ancestor = ancestor.parent();
+		}
+		return null;
 	}
 
 	/** Re-queues visible tiles that were evicted (or never rendered) while the cover stayed unchanged. */
@@ -173,13 +194,14 @@ public class MapEngine {
 		}
 	}
 
-	private void drawTile(Canvas canvas, RotatedTileBox tileBox, TileBitmap tile) {
+	private void drawTile(Canvas canvas, RotatedTileBox tileBox, TileBitmap tile, int alpha) {
 		int z = tile.key.zoom;
 		float left = tileBox.getPixXFromLonNoRot(MapUtils.getLongitudeFromTile(z, tile.key.x));
 		float right = tileBox.getPixXFromLonNoRot(MapUtils.getLongitudeFromTile(z, tile.key.x + 1));
 		float top = tileBox.getPixYFromLatNoRot(MapUtils.getLatitudeFromTile(z, tile.key.y));
 		float bottom = tileBox.getPixYFromLatNoRot(MapUtils.getLatitudeFromTile(z, tile.key.y + 1));
 		tileRect.set(left, top, right, bottom);
+		bitmapPaint.setAlpha(alpha);
 		canvas.drawBitmap(tile.bitmap, null, tileRect, bitmapPaint);
 	}
 
@@ -321,14 +343,14 @@ public class MapEngine {
 		synchronized (lock) {
 			lock.notifyAll();
 		}
-		if (worker != null) {
+		for (Thread worker : workers) {
 			try {
 				worker.join(1500);
 			} catch (InterruptedException e) {
 				Thread.currentThread().interrupt();
 			}
-			worker = null;
 		}
+		workers.clear();
 		dataSource.close();
 		if (diskCache != null) {
 			diskCache.close();

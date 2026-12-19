@@ -6,16 +6,20 @@ import android.graphics.DashPathEffect;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.Path.FillType;
+import android.graphics.Typeface;
 
 import net.osmand.binary.BinaryMapDataObject;
 import net.osmand.binary.BinaryMapIndexReader.TagValuePair;
 import net.osmand.data.QuadRect;
 import net.osmand.engine.EngineConfig;
 import net.osmand.engine.TileKey;
+import net.osmand.util.MapUtils;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * First-pass CPU renderer: classifies raw OBF objects into a small cartographic
@@ -47,12 +51,30 @@ public class SimpleCanvasRenderer implements TileRenderer {
 	private final Path path = new Path();
 	private final DashPathEffect boundaryDash = new DashPathEffect(new float[] {6, 4}, 0);
 
+	private final LabelPlacer labelPlacer =
+			new LabelPlacer(EngineConfig.TILE_SIZE, EngineConfig.TILE_SIZE, 24, 2);
+	private final LabelLayoutCache labelLayouts = new LabelLayoutCache();
+	private final Paint labelPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+	private final Paint labelHaloPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+	private final List<LabelCandidate> labels = new ArrayList<>();
+	private final Set<String> labelTexts = new HashSet<>();
+
+	private final Path[] shadePaths = new Path[256];
+	private final boolean[] shadeUsed = new boolean[256];
+	private int drawn3d;
+
 	public SimpleCanvasRenderer(EngineConfig config) {
 		this.config = config;
 		strokePaint.setStyle(Paint.Style.STROKE);
 		strokePaint.setStrokeCap(Paint.Cap.ROUND);
 		strokePaint.setStrokeJoin(Paint.Join.ROUND);
 		fillPaint.setStyle(Paint.Style.FILL);
+		Typeface typeface = Typeface.create("sans-serif", Typeface.NORMAL);
+		labelPaint.setTypeface(typeface);
+		labelHaloPaint.setTypeface(typeface);
+		labelHaloPaint.setStyle(Paint.Style.STROKE);
+		labelHaloPaint.setStrokeWidth(2.5f);
+		labelHaloPaint.setColor(0xFFFFFFFF);
 	}
 
 	@Override
@@ -61,6 +83,7 @@ public class SimpleCanvasRenderer implements TileRenderer {
 		Bitmap bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
 		Canvas canvas = new Canvas(bitmap);
 		canvas.drawColor(LAND);
+		drawn3d = 0;
 		if (objects == null || objects.isEmpty()) {
 			return bitmap;
 		}
@@ -88,10 +111,20 @@ public class SimpleCanvasRenderer implements TileRenderer {
 		lines.sort(byRank);
 
 		for (Styled styled : polygons) {
-			drawPolygon(canvas, styled, originX, originY, scale);
+			if (styled.rank == 20 && config.isBuildings3dEnabled() && key.zoom >= 16 && drawn3d < 250) {
+				drawBuilding3d(canvas, styled, originX, originY, scale, key);
+				drawn3d++;
+			} else {
+				drawPolygon(canvas, styled, originX, originY, scale);
+			}
+			collectLabel(styled, originX, originY, scale, key.zoom);
 		}
 		for (Styled styled : lines) {
 			drawPolyline(canvas, styled, originX, originY, scale);
+			collectLabel(styled, originX, originY, scale, key.zoom);
+		}
+		if (config.isLabelsEnabled()) {
+			drawLabels(canvas);
 		}
 		return bitmap;
 	}
@@ -277,6 +310,153 @@ public class SimpleCanvasRenderer implements TileRenderer {
 		strokePaint.setPathEffect(styled.rank == 25 ? boundaryDash : null);
 		canvas.drawPath(path, strokePaint);
 		strokePaint.setPathEffect(null);
+	}
+
+	private void drawBuilding3d(Canvas canvas, Styled styled, double originX, double originY,
+	                            double scale, TileKey key) {
+		double latitude = MapUtils.getLatitudeFromTile(key.zoom, key.y + 0.5);
+		double metersPerPixel = 156543.03392 * Math.cos(Math.toRadians(latitude))
+				/ Math.pow(2, key.zoom);
+		BuildingMesh mesh = BuildingMeshBuilder.build(styled.object, originX, originY, scale,
+				(float) Math.max(0.05, metersPerPixel));
+		if (mesh.vertexCount == 0) {
+			return;
+		}
+		for (int i = 0; i + 2 < mesh.vertexCount; i += 3) {
+			int shade = mesh.shade[i] & 0xFF;
+			Path shadePath = shadePaths[shade];
+			if (shadePath == null) {
+				shadePath = new Path();
+				shadePaths[shade] = shadePath;
+			}
+			shadeUsed[shade] = true;
+			for (int v = i; v < i + 3; v++) {
+				float x = mesh.xy[v * 2] / 8f;
+				float y = mesh.xy[v * 2 + 1] / 8f;
+				if (v == i) {
+					shadePath.moveTo(x, y);
+				} else {
+					shadePath.lineTo(x, y);
+				}
+			}
+			shadePath.close();
+		}
+		for (int shade = 0; shade < 256; shade++) {
+			if (shadeUsed[shade]) {
+				fillPaint.setColor(shadeColor(shade));
+				canvas.drawPath(shadePaths[shade], fillPaint);
+				shadePaths[shade].reset();
+				shadeUsed[shade] = false;
+			}
+		}
+	}
+
+	/** Baked light: one flat color per shade bucket, no runtime lighting. */
+	private static int shadeColor(int shade) {
+		int r = 221 * shade / 255;
+		int g = 216 * shade / 255;
+		int b = 208 * shade / 255;
+		return 0xFF000000 | (r << 16) | (g << 8) | b;
+	}
+
+	private void collectLabel(Styled styled, double originX, double originY, double scale, int zoom) {
+		if (!config.isLabelsEnabled() || zoom < 10) {
+			return;
+		}
+		BinaryMapDataObject object = styled.object;
+		String name = object.getName();
+		if (name == null || name.isEmpty() || name.length() > 40 || !labelTexts.add(name)) {
+			return;
+		}
+		float x;
+		float y;
+		float size;
+		int color;
+		int priority;
+		if (styled.rank >= 30) {
+			if (zoom < 13 || object.getPointsLength() < 2) {
+				return;
+			}
+			int middle = object.getPointsLength() / 2;
+			x = (float) ((object.getPoint31XTile(middle) - originX) * scale);
+			y = (float) ((object.getPoint31YTile(middle) - originY) * scale);
+			size = 10f;
+			color = 0xFF4A4A4A;
+			priority = 1000 + styled.rank;
+		} else if (object.isArea() && (styled.rank == 5 || styled.rank == 10)) {
+			int length = object.getPointsLength();
+			double sumX = 0;
+			double sumY = 0;
+			int count = 0;
+			for (int i = 0; i < length; i += 4) {
+				sumX += object.getPoint31XTile(i);
+				sumY += object.getPoint31YTile(i);
+				count++;
+			}
+			if (count == 0) {
+				return;
+			}
+			x = (float) ((sumX / count - originX) * scale);
+			y = (float) ((sumY / count - originY) * scale);
+			size = 11f;
+			color = styled.rank == 10 ? 0xFF3A6B8A : 0xFF4C6B45;
+			priority = 500 + styled.rank;
+		} else {
+			return;
+		}
+		if (x < 4 || y < 4 || x > EngineConfig.TILE_SIZE - 4 || y > EngineConfig.TILE_SIZE - 4) {
+			return;
+		}
+		labels.add(new LabelCandidate(name, x, y, size, color, priority));
+	}
+
+	private void drawLabels(Canvas canvas) {
+		if (labels.isEmpty()) {
+			labelTexts.clear();
+			return;
+		}
+		labels.sort((a, b) -> Integer.compare(b.priority, a.priority));
+		labelPlacer.reset();
+		int maxWidth = EngineConfig.TILE_SIZE - 8;
+		for (LabelCandidate label : labels) {
+			LabelLayoutCache.Layout layout = labelLayouts.layout(label.text, label.size, maxWidth);
+			int w = (int) Math.ceil(layout.width);
+			int h = (int) Math.ceil(layout.height);
+			int left = (int) (label.x - w / 2f);
+			int top = (int) (label.y - h / 2f);
+			if (left < 2 || top < 2 || left + w > maxWidth || top + h > EngineConfig.TILE_SIZE - 2) {
+				continue;
+			}
+			if (!labelPlacer.place(left, top, w, h)) {
+				continue;
+			}
+			float baseline = top + layout.baseline;
+			labelPaint.setTextSize(label.size);
+			labelPaint.setColor(label.color);
+			labelHaloPaint.setTextSize(label.size);
+			canvas.drawText(layout.text, left, baseline, labelHaloPaint);
+			canvas.drawText(layout.text, left, baseline, labelPaint);
+		}
+		labels.clear();
+		labelTexts.clear();
+	}
+
+	private static final class LabelCandidate {
+		final String text;
+		final float x;
+		final float y;
+		final float size;
+		final int color;
+		final int priority;
+
+		LabelCandidate(String text, float x, float y, float size, int color, int priority) {
+			this.text = text;
+			this.x = x;
+			this.y = y;
+			this.size = size;
+			this.color = color;
+			this.priority = priority;
+		}
 	}
 
 	private static final class Styled {
