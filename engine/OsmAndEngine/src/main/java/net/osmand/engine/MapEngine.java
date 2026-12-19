@@ -145,6 +145,8 @@ public class MapEngine {
 
 		Set<TileKey> drawnAncestors = new HashSet<>();
 		boolean missing = false;
+		int drawn = 0;
+		int missingCount = 0;
 		boolean fading = false;
 		long now = System.nanoTime();
 		long fadeNanos = config.getFadeDurationMs() * 1_000_000L;
@@ -166,9 +168,11 @@ public class MapEngine {
 					}
 				}
 				drawTile(canvas, tileBox, tile, effective, sink);
+				drawn++;
 				continue;
 			}
 			missing = true;
+			missingCount++;
 			TileBitmap ancestor = findAncestor(key, 3);
 			if (ancestor != null && drawnAncestors.add(ancestor.key)) {
 				drawTile(canvas, tileBox, ancestor, 255, sink);
@@ -177,6 +181,9 @@ public class MapEngine {
 		if (missing) {
 			ensureRequested(cover.visible, centerTileX, centerTileY);
 		}
+		lastVisibleTiles = cover.visible.size();
+		lastDrawnTiles = drawn;
+		lastMissingTiles = missingCount;
 		if (config.isLabelsEnabled()) {
 			labelLayer.draw(canvas, tileBox, cover.visible, memoryCache, config.isNightMode());
 		}
@@ -239,6 +246,22 @@ public class MapEngine {
 		double dx = key.x + 0.5 - centerX;
 		double dy = key.y + 0.5 - centerY;
 		return dx * dx + dy * dy;
+	}
+
+	private volatile int lastVisibleTiles;
+	private volatile int lastDrawnTiles;
+	private volatile int lastMissingTiles;
+
+	public int getLastVisibleTiles() {
+		return lastVisibleTiles;
+	}
+
+	public int getLastDrawnTiles() {
+		return lastDrawnTiles;
+	}
+
+	public int getLastMissingTiles() {
+		return lastMissingTiles;
 	}
 
 	private void setWanted(List<TileKey> visible, List<TileKey> prefetch, double centerX, double centerY) {

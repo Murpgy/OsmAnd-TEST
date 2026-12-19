@@ -51,7 +51,7 @@ public class EngineSettingsFragment extends BaseSettingsFragment {
 
 	private void runSelfTest() {
 		new Thread(() -> {
-			String report = EngineSelfTest.run();
+			String report = EngineDiagnostics.collect(app) + "\n" + EngineSelfTest.run();
 			android.util.Log.i("EngineSelfTest", report);
 			app.runInUIThread(() -> {
 				android.content.ClipboardManager clipboard = (android.content.ClipboardManager)

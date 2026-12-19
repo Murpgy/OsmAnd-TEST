@@ -110,9 +110,13 @@ public class EngineMapLayer extends OsmandMapLayer {
 				long nowMs = android.os.SystemClock.elapsedRealtime();
 				if (nowMs - lastStatsLog > 5000 && engine != null) {
 					lastStatsLog = nowMs;
-					Log.i(TAG, engine.getStats() + ", cache=" + engine.getMemoryCache().size()
+					Log.i(TAG, engine.getStats() + ", tiles v/d/m=" + engine.getLastVisibleTiles()
+							+ "/" + engine.getLastDrawnTiles() + "/" + engine.getLastMissingTiles()
+							+ ", cache=" + engine.getMemoryCache().size()
 							+ " tiles/" + (engine.getMemoryCache().sizeBytes() / 1024 / 1024)
-							+ " MB, draw " + drawMetrics.summary());
+							+ " MB, draw " + drawMetrics.summary()
+							+ ", glWindow=" + (glView != null)
+							+ ", ownCamera=" + (inputOverlay != null));
 				}
 				view.refreshMap();
 			});
@@ -123,7 +127,7 @@ public class EngineMapLayer extends OsmandMapLayer {
 		}
 	}
 
-	private static List<File> collectMapFiles(@NonNull OsmandApplication app) {
+	public static List<File> collectMapFiles(@NonNull OsmandApplication app) {
 		List<File> result = new ArrayList<>();
 		collect(app.getAppPath(IndexConstants.MAPS_PATH), result);
 		return result;
@@ -284,5 +288,9 @@ public class EngineMapLayer extends OsmandMapLayer {
 		if (view != null) {
 			initLayer(view);
 		}
+	}
+
+	public MapEngine getEngine() {
+		return engine;
 	}
 }
