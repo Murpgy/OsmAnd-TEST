@@ -81,6 +81,10 @@ jobs:
         sed -i 's#storeFile file("/var/lib/jenkins/osmand_key")#storeFile file("../keystores/debug.keystore")#; s#storePassword System.getenv("OSMAND_APK_PASSWORD")#storePassword "android"#; s#keyAlias "osmand"#keyAlias "androiddebugkey"#; s#keyPassword System.getenv("OSMAND_APK_PASSWORD")#keyPassword "android"#' OsmAnd/build.gradle
         grep -n "storeFile\|storePassword\|keyAlias\|keyPassword" OsmAnd/build.gradle
 
+    - name: Run engine tests
+      working-directory: ./android
+      run: ./gradlew --stacktrace :engine:OsmAndEngine:test
+
     - name: Build release
       working-directory: ./android
       run: ./gradlew --stacktrace assembleNightlyFreeLegacyArm64Release

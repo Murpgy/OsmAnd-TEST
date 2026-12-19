@@ -7,7 +7,9 @@ import android.util.Log;
 import androidx.annotation.NonNull;
 
 import net.osmand.IndexConstants;
+import net.osmand.data.LatLon;
 import net.osmand.data.RotatedTileBox;
+import net.osmand.engine.AdaptiveFrameRateController;
 import net.osmand.engine.EngineConfig;
 import net.osmand.engine.MapEngine;
 import net.osmand.engine.data.ObfMapDataSource;
@@ -16,6 +18,7 @@ import net.osmand.plus.OsmandApplication;
 import net.osmand.plus.plugins.PluginsHelper;
 import net.osmand.plus.views.OsmandMapTileView;
 import net.osmand.plus.views.layers.base.OsmandMapLayer;
+import net.osmand.util.MapUtils;
 
 import java.io.File;
 import java.io.IOException;
@@ -31,6 +34,11 @@ public class EngineMapLayer extends OsmandMapLayer {
 	private static final String TAG = "EngineMapLayer";
 
 	private MapEngine engine;
+	private AdaptiveFrameRateController frameRate;
+	private LatLon lastCenter;
+	private double lastZoom;
+	private float lastRotate;
+	private boolean forceNextFrame;
 
 	public EngineMapLayer(@NonNull Context context) {
 		super(context);
@@ -49,10 +57,16 @@ public class EngineMapLayer extends OsmandMapLayer {
 				.setDiskCacheDir(new File(app.getCacheDir(), "engine-tiles"));
 
 		List<File> mapFiles = collectMapFiles(app);
+		frameRate = AdaptiveFrameRateController.forDisplay(60);
+		lastCenter = null;
 		try {
 			ObfMapDataSource dataSource = new ObfMapDataSource(mapFiles);
 			SimpleCanvasRenderer renderer = new SimpleCanvasRenderer(config);
-			engine = new MapEngine(config, dataSource, renderer, view::refreshMap);
+			engine = new MapEngine(config, dataSource, renderer, () -> {
+				// Content changed: allow exactly one frame even when the camera is idle.
+				forceNextFrame = true;
+				view.refreshMap();
+			});
 			engine.start();
 			Log.i(TAG, "Engine started with " + dataSource.getReaderCount() + " map files");
 		} catch (IOException e) {
@@ -82,6 +96,25 @@ public class EngineMapLayer extends OsmandMapLayer {
 
 	@Override
 	public void onDraw(Canvas canvas, RotatedTileBox tileBox, DrawSettings settings) {
+		long now = System.nanoTime();
+		LatLon center = tileBox.getCenterLatLon();
+		if (frameRate != null && lastCenter != null) {
+			double dx = tileBox.getPixXFromLatLon(lastCenter.getLatitude(), lastCenter.getLongitude())
+					- tileBox.getCenterPixelX();
+			double dy = tileBox.getPixYFromLatLon(lastCenter.getLatitude(), lastCenter.getLongitude())
+					- tileBox.getCenterPixelY();
+			frameRate.onMotion(Math.hypot(dx, dy), tileBox.getZoom() - lastZoom,
+					MapUtils.unifyRotationDiff(tileBox.getRotate(), lastRotate));
+		}
+		lastCenter = center;
+		lastZoom = tileBox.getZoom();
+		lastRotate = tileBox.getRotate();
+
+		boolean force = forceNextFrame;
+		forceNextFrame = false;
+		if (!force && frameRate != null && !frameRate.shouldRenderFrame(now)) {
+			return;
+		}
 		MapEngine current = engine;
 		if (current != null) {
 			current.draw(canvas, tileBox);

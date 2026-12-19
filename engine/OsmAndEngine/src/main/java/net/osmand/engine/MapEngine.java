@@ -107,66 +107,24 @@ public class MapEngine {
 		}
 		canvas.drawRect(0, 0, width, height, backgroundPaint);
 
-		int zoom = Math.max(EngineConfig.MIN_TILE_ZOOM,
-				Math.min(config.getMaxTileZoom(), (int) Math.round(tileBox.getZoom())));
 		QuadRect bounds = tileBox.getLatLonBounds();
-
-		int minX = 0;
-		int maxX = 0;
-		int minY = 0;
-		int maxY = 0;
-		while (true) {
-			minX = (int) Math.floor(MapUtils.getTileNumberX(zoom, bounds.left));
-			maxX = (int) Math.floor(MapUtils.getTileNumberX(zoom, bounds.right));
-			minY = (int) Math.floor(MapUtils.getTileNumberY(zoom, bounds.top));
-			maxY = (int) Math.floor(MapUtils.getTileNumberY(zoom, bounds.bottom));
-			long count = (long) (maxX - minX + 1) * (maxY - minY + 1);
-			if (count <= config.getMaxTileCount() || zoom <= EngineConfig.MIN_TILE_ZOOM) {
-				break;
-			}
-			zoom--;
-		}
-
-		int n = 1 << zoom;
-		minX = Math.max(0, minX);
-		maxX = Math.min(n - 1, maxX);
-		minY = Math.max(0, minY);
-		maxY = Math.min(n - 1, maxY);
-		if (maxX < minX || maxY < minY) {
+		ViewportTileCover cover = ViewportTileCover.compute(bounds,
+				(int) Math.round(tileBox.getZoom()), config.getMaxTileZoom(), STYLE_VERSION,
+				config.getMaxTileCount(), tileBox.getCenterLatLon(), config.isPrefetchEnabled());
+		if (cover.visible.isEmpty()) {
 			return;
 		}
 
-		double centerTileX = MapUtils.getTileNumberX(zoom, tileBox.getCenterLatLon().getLongitude());
-		double centerTileY = MapUtils.getTileNumberY(zoom, tileBox.getCenterLatLon().getLatitude());
+		double centerTileX = MapUtils.getTileNumberX(cover.zoom, tileBox.getCenterLatLon().getLongitude());
+		double centerTileY = MapUtils.getTileNumberY(cover.zoom, tileBox.getCenterLatLon().getLatitude());
 
-		List<TileKey> visible = new ArrayList<>();
-		for (int y = minY; y <= maxY; y++) {
-			for (int x = minX; x <= maxX; x++) {
-				visible.add(new TileKey(zoom, x, y, STYLE_VERSION));
-			}
-		}
-		Collections.sort(visible, (a, b) -> Double.compare(distance(a, centerTileX, centerTileY),
-				distance(b, centerTileX, centerTileY)));
-
-		List<TileKey> prefetch = new ArrayList<>();
-		if (config.isPrefetchEnabled()) {
-			for (int y = Math.max(0, minY - 1); y <= Math.min(n - 1, maxY + 1); y++) {
-				for (int x = Math.max(0, minX - 1); x <= Math.min(n - 1, maxX + 1); x++) {
-					if (x < minX || x > maxX || y < minY || y > maxY) {
-						prefetch.add(new TileKey(zoom, x, y, STYLE_VERSION));
-					}
-				}
-			}
-		}
-
-		long signature = ((long) zoom << 40) ^ ((long) minX << 30) ^ ((long) maxX << 20)
-				^ ((long) minY << 10) ^ maxY;
+		long signature = cover.signature();
 		if (signature != viewportSignature) {
 			viewportSignature = signature;
-			setWanted(visible, prefetch, centerTileX, centerTileY);
+			setWanted(cover.visible, cover.prefetch, centerTileX, centerTileY);
 		}
 
-		for (TileKey key : visible) {
+		for (TileKey key : cover.visible) {
 			TileBitmap tile = memoryCache.get(key);
 			if (tile == null) {
 				TileKey parentKey = key.parent();
