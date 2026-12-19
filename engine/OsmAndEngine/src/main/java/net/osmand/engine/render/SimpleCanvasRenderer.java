@@ -6,10 +6,14 @@ import android.graphics.DashPathEffect;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.Path.FillType;
+import android.graphics.PorterDuff;
+import android.graphics.PorterDuffXfermode;
+import android.graphics.RectF;
 
 import net.osmand.binary.BinaryMapDataObject;
 import net.osmand.binary.BinaryMapIndexReader.TagValuePair;
 import net.osmand.data.QuadRect;
+import net.osmand.engine.ElevationProvider;
 import net.osmand.engine.EngineConfig;
 import net.osmand.engine.LocaleProvider;
 import net.osmand.engine.TileKey;
@@ -61,6 +65,15 @@ public class SimpleCanvasRenderer implements TileRenderer {
 	private final RuleStyleEvaluator styleEvaluator;
 	private IconProvider iconProvider;
 
+	private static final int HILLSHADE_GRID = 32;
+	private final Bitmap hillshadeBitmap =
+			Bitmap.createBitmap(HILLSHADE_GRID, HILLSHADE_GRID, Bitmap.Config.ARGB_8888);
+	private final int[] hillshadePixels = new int[HILLSHADE_GRID * HILLSHADE_GRID];
+	private final float[] hillshadeElevation = new float[HILLSHADE_GRID * HILLSHADE_GRID];
+	private final Paint hillshadePaint = new Paint(Paint.FILTER_BITMAP_FLAG);
+	private final RectF hillshadeRect =
+			new RectF(0, 0, EngineConfig.TILE_SIZE, EngineConfig.TILE_SIZE);
+
 	private final Paint iconPaint = new Paint(Paint.FILTER_BITMAP_FLAG);
 	private final android.graphics.RectF iconRect = new android.graphics.RectF();
 
@@ -78,8 +91,39 @@ public class SimpleCanvasRenderer implements TileRenderer {
 		strokePaint.setStrokeCap(Paint.Cap.ROUND);
 		strokePaint.setStrokeJoin(Paint.Join.ROUND);
 		fillPaint.setStyle(Paint.Style.FILL);
+		hillshadePaint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.MULTIPLY));
 		styleEvaluator = config.getRenderingRules() != null
 				? new RuleStyleEvaluator(config.getRenderingRules()) : null;
+	}
+
+	private void drawHillshade(Canvas canvas, TileKey key) {
+		ElevationProvider provider = config.getElevationProvider();
+		if (provider == null) {
+			return;
+		}
+		for (int gy = 0; gy < HILLSHADE_GRID; gy++) {
+			double latitude = MapUtils.getLatitudeFromTile(key.zoom,
+					key.y + (gy + 0.5) / HILLSHADE_GRID);
+			for (int gx = 0; gx < HILLSHADE_GRID; gx++) {
+				double longitude = MapUtils.getLongitudeFromTile(key.zoom,
+						key.x + (gx + 0.5) / HILLSHADE_GRID);
+				hillshadeElevation[gy * HILLSHADE_GRID + gx] = provider.getElevation(latitude, longitude);
+			}
+		}
+		double latitude = MapUtils.getLatitudeFromTile(key.zoom, key.y + 0.5);
+		double metersPerPixel = 156543.03392 * Math.cos(Math.toRadians(latitude))
+				/ Math.pow(2, key.zoom);
+		byte[] shade = Hillshade.compute(hillshadeElevation, HILLSHADE_GRID, HILLSHADE_GRID,
+				metersPerPixel * (EngineConfig.TILE_SIZE / (double) HILLSHADE_GRID), 315, 45);
+		for (int i = 0; i < shade.length; i++) {
+			int gray = shade[i] & 0xFF;
+			hillshadePixels[i] = 0xFF000000 | (gray << 16) | (gray << 8) | gray;
+		}
+		hillshadeBitmap.setPixels(hillshadePixels, 0, HILLSHADE_GRID, 0, 0,
+				HILLSHADE_GRID, HILLSHADE_GRID);
+		int save = canvas.saveLayer(hillshadeRect, null);
+		canvas.drawBitmap(hillshadeBitmap, null, hillshadeRect, hillshadePaint);
+		canvas.restoreToCount(save);
 	}
 
 	@Override
@@ -90,6 +134,9 @@ public class SimpleCanvasRenderer implements TileRenderer {
 		labels.clear();
 		labelTexts.clear();
 		canvas.drawColor(config.isNightMode() ? 0xFF1A1A1A : LAND);
+		if (config.isHillshadeEnabled()) {
+			drawHillshade(canvas, key);
+		}
 		if (objects == null || objects.isEmpty()) {
 			return new TileRenderResult(bitmap, new ArrayList<>());
 		}

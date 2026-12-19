@@ -28,6 +28,8 @@ public class EnginePlugin extends OsmandPlugin {
 	public static final String PREF_LABELS = "engine_labels";
 	public static final String PREF_GPU = "engine_gpu_renderer";
 	public static final String PREF_GL_WINDOW = "engine_gl_window";
+	public static final String PREF_OWN_CAMERA = "engine_own_camera";
+	public static final String PREF_HILLSHADE = "engine_hillshade";
 
 	private final CommonPreference<Integer> memoryCacheMb;
 	private final CommonPreference<Integer> diskCacheMb;
@@ -36,6 +38,8 @@ public class EnginePlugin extends OsmandPlugin {
 	private final CommonPreference<Boolean> labels;
 	private final CommonPreference<Boolean> gpuRenderer;
 	private final CommonPreference<Boolean> glWindow;
+	private final CommonPreference<Boolean> ownCamera;
+	private final CommonPreference<Boolean> hillshade;
 
 	private EngineMapLayer layer;
 
@@ -48,6 +52,8 @@ public class EnginePlugin extends OsmandPlugin {
 		labels = settings.registerBooleanPreference(PREF_LABELS, true).cache();
 		gpuRenderer = settings.registerBooleanPreference(PREF_GPU, false).cache();
 		glWindow = settings.registerBooleanPreference(PREF_GL_WINDOW, false).cache();
+		ownCamera = settings.registerBooleanPreference(PREF_OWN_CAMERA, false).cache();
+		hillshade = settings.registerBooleanPreference(PREF_HILLSHADE, false).cache();
 		pluginPreferences.add(memoryCacheMb);
 		pluginPreferences.add(diskCacheMb);
 		pluginPreferences.add(prefetch);
@@ -55,6 +61,8 @@ public class EnginePlugin extends OsmandPlugin {
 		pluginPreferences.add(labels);
 		pluginPreferences.add(gpuRenderer);
 		pluginPreferences.add(glWindow);
+		pluginPreferences.add(ownCamera);
+		pluginPreferences.add(hillshade);
 	}
 
 	@Override
@@ -148,6 +156,14 @@ public class EnginePlugin extends OsmandPlugin {
 
 	public CommonPreference<Boolean> getGlWindow() {
 		return glWindow;
+	}
+
+	public CommonPreference<Boolean> getOwnCamera() {
+		return ownCamera;
+	}
+
+	public CommonPreference<Boolean> getHillshade() {
+		return hillshade;
 	}
 
 	@Override

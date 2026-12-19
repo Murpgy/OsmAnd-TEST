@@ -55,6 +55,7 @@ public class EngineMapLayer extends OsmandMapLayer {
 	private final List<GlMapView.DrawTile> glTiles = new ArrayList<>();
 	private final net.osmand.engine.FrameMetrics drawMetrics = new net.osmand.engine.FrameMetrics(240);
 	private View hiddenStockView;
+	private View inputOverlay;
 	private long lastStatsLog;
 
 	public EngineMapLayer(@NonNull Context context) {
@@ -78,12 +79,17 @@ public class EngineMapLayer extends OsmandMapLayer {
 				.setLabelsEnabled(plugin == null || plugin.getLabels().get())
 				.setBuildings3dEnabled(plugin == null || plugin.getBuildings3d().get())
 				.setGpuRendering(plugin != null && plugin.getGpuRenderer().get())
+				.setHillshadeEnabled(plugin != null && plugin.getHillshade().get())
 				.setDensity(view.getDensity())
 				.setLocaleProvider(zoom -> net.osmand.plus.render.MapRenderRepositories.getMapPreferredLocale(app, zoom))
 				.setNightMode(app.getDaynightHelper().isNightMode(app.getSettings().getApplicationMode(),
 						net.osmand.plus.settings.enums.ThemeUsageContext.MAP, true))
 				.setRenderingRules(app.getRendererRegistry().getCurrentSelectedRenderer())
 				.setDiskCacheDir(new File(app.getCacheDir(), "engine-tiles"));
+		if (config.isHillshadeEnabled()) {
+			config.setElevationProvider(
+					new net.osmand.engine.HgtElevationProvider(app.getAppPath(IndexConstants.SRTM_INDEX_DIR)));
+		}
 
 		List<File> mapFiles = collectMapFiles(app);
 		frameRate = AdaptiveFrameRateController.forDisplay(60);
@@ -244,9 +250,19 @@ public class EngineMapLayer extends OsmandMapLayer {
 			stock.setVisibility(View.GONE);
 			hiddenStockView = stock;
 		}
+		EnginePlugin enginePlugin = PluginsHelper.getPlugin(EnginePlugin.class);
+		View overlay = activity.findViewById(R.id.MapLayersView);
+		if (overlay != null && enginePlugin != null && enginePlugin.getOwnCamera().get()) {
+			overlay.setOnTouchListener(new EngineGestureHandler(view));
+			inputOverlay = overlay;
+		}
 	}
 
 	public void detachGlView() {
+		if (inputOverlay != null) {
+			inputOverlay.setOnTouchListener(null);
+			inputOverlay = null;
+		}
 		GlMapView gl = glView;
 		glView = null;
 		if (gl != null && gl.getParent() instanceof ViewGroup) {

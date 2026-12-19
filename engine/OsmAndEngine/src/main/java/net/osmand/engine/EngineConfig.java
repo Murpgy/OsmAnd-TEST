@@ -21,6 +21,8 @@ public class EngineConfig {
 	private boolean labelsEnabled = true;
 	private boolean buildings3dEnabled = true;
 	private boolean gpuRendering;
+	private boolean hillshadeEnabled;
+	private ElevationProvider elevationProvider;
 	private float density = 1f;
 	private boolean nightMode;
 	private boolean transliterate = true;
@@ -173,6 +175,24 @@ public class EngineConfig {
 
 	public EngineConfig setGpuRendering(boolean gpuRendering) {
 		this.gpuRendering = gpuRendering;
+		return this;
+	}
+
+	public boolean isHillshadeEnabled() {
+		return hillshadeEnabled;
+	}
+
+	public EngineConfig setHillshadeEnabled(boolean hillshadeEnabled) {
+		this.hillshadeEnabled = hillshadeEnabled;
+		return this;
+	}
+
+	public ElevationProvider getElevationProvider() {
+		return elevationProvider;
+	}
+
+	public EngineConfig setElevationProvider(ElevationProvider elevationProvider) {
+		this.elevationProvider = elevationProvider;
 		return this;
 	}
 
