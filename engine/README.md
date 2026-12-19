@@ -28,6 +28,8 @@ engine/OsmAndEngine/                    engine library (Java, Android library mo
     render/TileRenderer.java            backend seam (CPU or GLES)
     render/SimpleCanvasRenderer.java    cartography + labels + 3D building pass
     render/GlTileRenderer.java          GLES vector backend (offscreen bring-up)
+    render/GlMapView.java               GL window path (textured tile quads, texture LRU)
+    LocaleProvider.java                 map language seam for labels
     render/LabelPlacer.java             greedy collision grid (pure Java)
     render/LabelLayoutCache.java        memoized text measurement
     render/BuildingMesh.java             quantized mesh, baked per-vertex shade
@@ -116,13 +118,15 @@ render ms per tile, PSS, battery/thermal over a scripted pan-zoom path.
 
 ## Roadmap
 
-1. GL backend: vector pipeline is in place (`GlTileRenderer`); next is rendering into the map
-   window surface with native input handling instead of a pbuffer readback.
+1. GL backend: vector pipeline and GL window path are in place; next is hiding the stock
+   surface once the GL view owns it, and moving input/camera ownership native.
 2. Reader pool: done (`ObfMapDataSource`, one reader set per worker).
-3. Multi-level pyramid with cross-fade: done for the canvas path (zoom blend + bounded fade frames).
-4. 3D buildings: meshes, baked shading, custom landmark models and LODs are done; GPU upload
-   follows with the GL window path.
-5. On-device benchmark harness and stock-vs-engine comparison.
+3. Multi-level pyramid with cross-fade: done (zoom blend + bounded fade frames).
+4. 3D buildings: extrusion, baked shading, custom landmark models and LODs are done; a model
+   loader (glTF -> binary with materials/UVs) is still missing.
+5. On-device benchmark harness and stock-vs-engine comparison (stats logging is in place;
+   frame-time/PSS/battery capture still to do).
+6. Terrain (hillshade, contours, 3D terrain) and raster-map rendering remain.
 
 ## Fork maintenance
 

@@ -53,6 +53,7 @@ public class EngineMapLayer extends OsmandMapLayer {
 	private long fadeStartedNanos;
 	private GlMapView glView;
 	private final List<GlMapView.DrawTile> glTiles = new ArrayList<>();
+	private long lastStatsLog;
 
 	public EngineMapLayer(@NonNull Context context) {
 		super(context);
@@ -95,6 +96,12 @@ public class EngineMapLayer extends OsmandMapLayer {
 			engine = new MapEngine(config, dataSource, renderer, () -> {
 				// Content changed: allow exactly one frame even when the camera is idle.
 				forceNextFrame = true;
+				long nowMs = android.os.SystemClock.elapsedRealtime();
+				if (nowMs - lastStatsLog > 5000 && engine != null) {
+					lastStatsLog = nowMs;
+					Log.i(TAG, engine.getStats() + ", cache=" + engine.getMemoryCache().size()
+							+ " tiles/" + (engine.getMemoryCache().sizeBytes() / 1024 / 1024) + " MB");
+				}
 				view.refreshMap();
 			});
 			engine.start();
@@ -126,6 +133,12 @@ public class EngineMapLayer extends OsmandMapLayer {
 
 	@Override
 	public void onDraw(Canvas canvas, RotatedTileBox tileBox, DrawSettings settings) {
+		net.osmand.plus.views.layers.MapTileLayer rasterLayer =
+				getApplication().getOsmandMap().getMapLayers().getMapTileLayer();
+		if (rasterLayer != null && rasterLayer.isVisible()) {
+			// Raster map sources keep the stock layer; the engine only owns vector rendering.
+			return;
+		}
 		long now = System.nanoTime();
 		LatLon center = tileBox.getCenterLatLon();
 		if (frameRate != null && lastCenter != null) {
