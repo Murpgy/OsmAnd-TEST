@@ -62,6 +62,7 @@ public class SimpleCanvasRenderer implements TileRenderer {
 	private final Path[] shadePaths = new Path[256];
 	private final boolean[] shadeUsed = new boolean[256];
 	private final CustomBuildingModels customModels = new CustomBuildingModels();
+	private final RuleStyleEvaluator styleEvaluator;
 
 	public CustomBuildingModels getCustomModels() {
 		return customModels;
@@ -79,6 +80,8 @@ public class SimpleCanvasRenderer implements TileRenderer {
 		labelHaloPaint.setStyle(Paint.Style.STROKE);
 		labelHaloPaint.setStrokeWidth(2.5f);
 		labelHaloPaint.setColor(0xFFFFFFFF);
+		styleEvaluator = config.getRenderingRules() != null
+				? new RuleStyleEvaluator(config.getRenderingRules()) : null;
 	}
 
 	@Override
@@ -96,33 +99,33 @@ public class SimpleCanvasRenderer implements TileRenderer {
 		double originX = key.x * span31;
 		double originY = key.y * span31;
 
-		List<Styled> polygons = new ArrayList<>();
-		List<Styled> lines = new ArrayList<>();
+		List<Styled> primitives = new ArrayList<>();
 		for (BinaryMapDataObject object : objects) {
 			if (object.getPointsLength() < 2 || object.getPointsLength() > MAX_POINTS) {
 				continue;
 			}
-			Styled styled = styleOf(object);
-			if (styled == null) {
-				continue;
-			}
-			(object.isArea() ? polygons : lines).add(styled);
-		}
-
-		Comparator<Styled> byRank = Comparator.comparingInt(s -> s.rank);
-		polygons.sort(byRank);
-		lines.sort(byRank);
-
-		for (Styled styled : polygons) {
-			if (styled.rank == 20 && config.isBuildings3dEnabled() && key.zoom >= 16) {
-				drawBuilding3d(canvas, styled, originX, originY, scale, key);
+			if (styleEvaluator != null) {
+				primitives.addAll(styleEvaluator.evaluate(object, key.zoom, config.getDensity()));
 			} else {
-				drawPolygon(canvas, styled, originX, originY, scale);
+				Styled styled = styleOf(object);
+				if (styled != null) {
+					primitives.add(styled);
+				}
 			}
-			collectLabel(styled, originX, originY, scale, key.zoom);
 		}
-		for (Styled styled : lines) {
-			drawPolyline(canvas, styled, originX, originY, scale);
+
+		primitives.sort(Comparator.comparingInt(s -> s.rank));
+
+		for (Styled styled : primitives) {
+			if (styled.area) {
+				if (styled.building && config.isBuildings3dEnabled() && key.zoom >= 16) {
+					drawBuilding3d(canvas, styled, originX, originY, scale, key);
+				} else {
+					drawPolygon(canvas, styled, originX, originY, scale);
+				}
+			} else {
+				drawPolyline(canvas, styled, originX, originY, scale);
+			}
 			collectLabel(styled, originX, originY, scale, key.zoom);
 		}
 		if (config.isLabelsEnabled()) {
@@ -208,7 +211,7 @@ public class SimpleCanvasRenderer implements TileRenderer {
 		if (rank == Integer.MAX_VALUE || color == 0) {
 			return null;
 		}
-		return new Styled(object, rank, color, width);
+		return new Styled(object, rank, color, width, object.isArea(), rank == 20, rank >= 30);
 	}
 
 	private static int roadRank(String value) {
@@ -391,7 +394,7 @@ public class SimpleCanvasRenderer implements TileRenderer {
 		float size;
 		int color;
 		int priority;
-		if (styled.rank >= 30) {
+		if (styled.road) {
 			if (zoom < 13 || object.getPointsLength() < 2) {
 				return;
 			}
@@ -401,7 +404,7 @@ public class SimpleCanvasRenderer implements TileRenderer {
 			size = 10f;
 			color = 0xFF4A4A4A;
 			priority = 1000 + styled.rank;
-		} else if (object.isArea() && (styled.rank == 5 || styled.rank == 10)) {
+		} else if (styled.area && !styled.building) {
 			int length = object.getPointsLength();
 			double sumX = 0;
 			double sumY = 0;
@@ -482,12 +485,23 @@ public class SimpleCanvasRenderer implements TileRenderer {
 		final int rank;
 		final int color;
 		final float width;
+		final boolean area;
+		final boolean building;
+		final boolean road;
 
 		Styled(BinaryMapDataObject object, int rank, int color, float width) {
+			this(object, rank, color, width, object.isArea(), false, false);
+		}
+
+		Styled(BinaryMapDataObject object, int rank, int color, float width,
+		       boolean area, boolean building, boolean road) {
 			this.object = object;
 			this.rank = rank;
 			this.color = color;
 			this.width = width;
+			this.area = area;
+			this.building = building;
+			this.road = road;
 		}
 	}
 }

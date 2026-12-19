@@ -21,7 +21,27 @@ public class EngineConfig {
 	private boolean labelsEnabled = true;
 	private boolean buildings3dEnabled = true;
 	private boolean gpuRendering;
+	private float density = 1f;
+	private net.osmand.render.RenderingRulesStorage renderingRules;
 	private java.io.File diskCacheDir;
+
+	public float getDensity() {
+		return density;
+	}
+
+	public EngineConfig setDensity(float density) {
+		this.density = Math.max(0.5f, density);
+		return this;
+	}
+
+	public net.osmand.render.RenderingRulesStorage getRenderingRules() {
+		return renderingRules;
+	}
+
+	public EngineConfig setRenderingRules(net.osmand.render.RenderingRulesStorage renderingRules) {
+		this.renderingRules = renderingRules;
+		return this;
+	}
 
 	public java.io.File getDiskCacheDir() {
 		return diskCacheDir;

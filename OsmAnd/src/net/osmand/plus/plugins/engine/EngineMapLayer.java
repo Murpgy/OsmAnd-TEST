@@ -64,6 +64,8 @@ public class EngineMapLayer extends OsmandMapLayer {
 				.setLabelsEnabled(plugin == null || plugin.getLabels().get())
 				.setBuildings3dEnabled(plugin == null || plugin.getBuildings3d().get())
 				.setGpuRendering(plugin != null && plugin.getGpuRenderer().get())
+				.setDensity(view.getDensity())
+				.setRenderingRules(app.getRendererRegistry().getCurrentSelectedRenderer())
 				.setDiskCacheDir(new File(app.getCacheDir(), "engine-tiles"));
 
 		List<File> mapFiles = collectMapFiles(app);
