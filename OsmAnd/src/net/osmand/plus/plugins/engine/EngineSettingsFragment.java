@@ -53,9 +53,17 @@ public class EngineSettingsFragment extends BaseSettingsFragment {
 		new Thread(() -> {
 			String report = EngineSelfTest.run();
 			android.util.Log.i("EngineSelfTest", report);
-			app.runInUIThread(() -> android.widget.Toast.makeText(app,
-					"Engine self-test finished (logcat: EngineSelfTest)",
-					android.widget.Toast.LENGTH_LONG).show());
+			app.runInUIThread(() -> {
+				android.content.ClipboardManager clipboard = (android.content.ClipboardManager)
+						app.getSystemService(android.content.Context.CLIPBOARD_SERVICE);
+				if (clipboard != null) {
+					clipboard.setPrimaryClip(android.content.ClipData.newPlainText(
+							"Engine self-test", report));
+				}
+				android.widget.Toast.makeText(app,
+						"Engine self-test copied to clipboard (logcat: EngineSelfTest)",
+						android.widget.Toast.LENGTH_LONG).show();
+			});
 		}, "engine-self-test").start();
 	}
 }
