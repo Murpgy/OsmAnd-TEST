@@ -67,6 +67,16 @@ public final class EngineDiagnostics {
 		}
 		sb.append("nativeCore: available=").append(coreAvailable)
 				.append(" init=").append(NativeCoreContext.isInit()).append('\n');
+		// Probe the legacy library load to surface the exact dlopen error in the report
+		// (NativeOsmandLibrary swallows it into logcat).
+		try {
+			System.loadLibrary("c++_shared");
+			System.loadLibrary("osmand");
+			sb.append("nativeLoadProbe=ok\n");
+		} catch (Throwable t) {
+			sb.append("nativeLoadProbe=").append(t.getClass().getSimpleName())
+					.append(": ").append(t.getMessage()).append('\n');
+		}
 
 		ActivityManager activityManager = (ActivityManager) app.getSystemService(Context.ACTIVITY_SERVICE);
 		if (activityManager != null) {
