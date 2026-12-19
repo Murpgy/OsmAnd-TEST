@@ -53,6 +53,8 @@ public class EngineMapLayer extends OsmandMapLayer {
 	private long fadeStartedNanos;
 	private GlMapView glView;
 	private final List<GlMapView.DrawTile> glTiles = new ArrayList<>();
+	private final net.osmand.engine.FrameMetrics drawMetrics = new net.osmand.engine.FrameMetrics(240);
+	private View hiddenStockView;
 	private long lastStatsLog;
 
 	public EngineMapLayer(@NonNull Context context) {
@@ -65,10 +67,13 @@ public class EngineMapLayer extends OsmandMapLayer {
 		super.initLayer(view);
 		OsmandApplication app = getApplication();
 		EnginePlugin plugin = PluginsHelper.getPlugin(EnginePlugin.class);
+		boolean smallMemory = !android.os.Process.is64Bit()
+				|| Runtime.getRuntime().maxMemory() < 256L * 1024 * 1024;
 
 		EngineConfig config = new EngineConfig()
-				.setMemoryCacheMb(plugin != null ? plugin.getMemoryCacheMb().get() : 64)
-				.setDiskCacheMb(plugin != null ? plugin.getDiskCacheMb().get() : 256)
+				.setMemoryCacheMb(smallMemory ? 32 : (plugin != null ? plugin.getMemoryCacheMb().get() : 64))
+				.setDiskCacheMb(smallMemory ? 128 : (plugin != null ? plugin.getDiskCacheMb().get() : 256))
+				.setWorkerThreads(smallMemory ? 1 : 2)
 				.setPrefetchEnabled(plugin != null && plugin.getPrefetch().get())
 				.setLabelsEnabled(plugin == null || plugin.getLabels().get())
 				.setBuildings3dEnabled(plugin == null || plugin.getBuildings3d().get())
@@ -100,7 +105,8 @@ public class EngineMapLayer extends OsmandMapLayer {
 				if (nowMs - lastStatsLog > 5000 && engine != null) {
 					lastStatsLog = nowMs;
 					Log.i(TAG, engine.getStats() + ", cache=" + engine.getMemoryCache().size()
-							+ " tiles/" + (engine.getMemoryCache().sizeBytes() / 1024 / 1024) + " MB");
+							+ " tiles/" + (engine.getMemoryCache().sizeBytes() / 1024 / 1024)
+							+ " MB, draw " + drawMetrics.summary());
 				}
 				view.refreshMap();
 			});
@@ -160,6 +166,7 @@ public class EngineMapLayer extends OsmandMapLayer {
 		}
 		MapEngine current = engine;
 		if (current != null) {
+			long drawStart = System.nanoTime();
 			GlMapView gl = glView;
 			if (gl != null) {
 				glTiles.clear();
@@ -174,6 +181,7 @@ public class EngineMapLayer extends OsmandMapLayer {
 			} else {
 				fadingNow = current.draw(canvas, tileBox);
 			}
+			drawMetrics.record(System.nanoTime() - drawStart);
 			if (fadingNow && !vsync.isRunning()) {
 				fadeStartedNanos = now;
 				vsync.start();
@@ -231,6 +239,11 @@ public class EngineMapLayer extends OsmandMapLayer {
 		parent.addView(gl, index, new ViewGroup.LayoutParams(
 				ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 		glView = gl;
+		View stock = activity.findViewById(R.id.atlasMapRendererView);
+		if (stock != null && stock.getVisibility() == View.VISIBLE) {
+			stock.setVisibility(View.GONE);
+			hiddenStockView = stock;
+		}
 	}
 
 	public void detachGlView() {
@@ -238,6 +251,11 @@ public class EngineMapLayer extends OsmandMapLayer {
 		glView = null;
 		if (gl != null && gl.getParent() instanceof ViewGroup) {
 			((ViewGroup) gl.getParent()).removeView(gl);
+		}
+		View stock = hiddenStockView;
+		hiddenStockView = null;
+		if (stock != null) {
+			stock.setVisibility(View.VISIBLE);
 		}
 	}
 

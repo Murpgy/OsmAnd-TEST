@@ -43,8 +43,14 @@ public final class ViewportTileCover {
 		int minY;
 		int maxY;
 		while (true) {
-			minX = (int) Math.floor(MapUtils.getTileNumberX(zoom, latLonBounds.left));
-			maxX = (int) Math.floor(MapUtils.getTileNumberX(zoom, latLonBounds.right));
+			double rawLeft = MapUtils.getTileNumberX(zoom, latLonBounds.left);
+			double rawRight = MapUtils.getTileNumberX(zoom, latLonBounds.right);
+			if (rawRight < rawLeft) {
+				// viewport crosses the antimeridian: unwrap the right edge
+				rawRight += 1 << zoom;
+			}
+			minX = (int) Math.floor(rawLeft);
+			maxX = (int) Math.floor(rawRight);
 			minY = (int) Math.floor(MapUtils.getTileNumberY(zoom, latLonBounds.top));
 			maxY = (int) Math.floor(MapUtils.getTileNumberY(zoom, latLonBounds.bottom));
 			long count = (long) (maxX - minX + 1) * (maxY - minY + 1);
@@ -55,8 +61,6 @@ public final class ViewportTileCover {
 		}
 
 		int n = 1 << zoom;
-		minX = Math.max(0, minX);
-		maxX = Math.min(n - 1, maxX);
 		minY = Math.max(0, minY);
 		maxY = Math.min(n - 1, maxY);
 
@@ -69,14 +73,14 @@ public final class ViewportTileCover {
 					visible.add(new TileKey(zoom, x, y, styleVersion));
 				}
 			}
-			Collections.sort(visible, (a, b) -> Double.compare(distance(a, centerX, centerY),
-					distance(b, centerX, centerY)));
+			Collections.sort(visible, (a, b) -> Double.compare(distance(a, centerX, centerY, n),
+					distance(b, centerX, centerY, n)));
 		}
 
 		List<TileKey> prefetch = new ArrayList<>();
 		if (prefetchEnabled && maxX >= minX && maxY >= minY) {
 			for (int y = Math.max(0, minY - 1); y <= Math.min(n - 1, maxY + 1); y++) {
-				for (int x = Math.max(0, minX - 1); x <= Math.min(n - 1, maxX + 1); x++) {
+				for (int x = minX - 1; x <= maxX + 1; x++) {
 					if (x < minX || x > maxX || y < minY || y > maxY) {
 						prefetch.add(new TileKey(zoom, x, y, styleVersion));
 					}
@@ -86,8 +90,13 @@ public final class ViewportTileCover {
 		return new ViewportTileCover(zoom, minX, maxX, minY, maxY, visible, prefetch);
 	}
 
-	private static double distance(TileKey key, double centerX, double centerY) {
+	private static double distance(TileKey key, double centerX, double centerY, int n) {
 		double dx = key.x + 0.5 - centerX;
+		if (dx > n / 2.0) {
+			dx -= n;
+		} else if (dx < -n / 2.0) {
+			dx += n;
+		}
 		double dy = key.y + 0.5 - centerY;
 		return dx * dx + dy * dy;
 	}

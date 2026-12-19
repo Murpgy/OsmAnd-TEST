@@ -59,6 +59,25 @@ public class ViewportTileCoverTest {
 	}
 
 	@Test
+	public void viewportCrossingAntimeridianHasTiles() {
+		QuadRect crossing = new QuadRect(179.5, 1.0, -179.5, -1.0);
+		ViewportTileCover cover = ViewportTileCover.compute(crossing, 6, 17, 1, 400,
+				new LatLon(0, 180), true);
+		assertFalse(cover.visible.isEmpty());
+		boolean west = false;
+		boolean east = false;
+		for (TileKey key : cover.visible) {
+			if (key.x == 0) {
+				west = true;
+			}
+			if (key.x == 63) {
+				east = true;
+			}
+		}
+		assertTrue("expected tiles on both sides of the meridian", west && east);
+	}
+
+	@Test
 	public void benchmarkCoverComputation() {
 		int warmup = 1_000;
 		int iterations = 10_000;
