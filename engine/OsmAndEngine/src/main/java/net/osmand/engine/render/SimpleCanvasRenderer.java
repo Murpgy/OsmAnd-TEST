@@ -118,6 +118,7 @@ public class SimpleCanvasRenderer implements TileRenderer {
 		for (Styled styled : primitives) {
 			if (styled.icon != null) {
 				drawIcon(canvas, styled, originX, originY, scale);
+				collectLabel(styled, originX, originY, scale, key.zoom);
 				continue;
 			}
 			if (styled.area) {
@@ -375,8 +376,7 @@ public class SimpleCanvasRenderer implements TileRenderer {
 		}
 	}
 
-	/** Baked light: one flat color per shade bucket, no runtime lighting. */
-	private static int shadeColor(int shade) {
+	static int shadeColor(int shade) {
 		int r = 221 * shade / 255;
 		int g = 216 * shade / 255;
 		int b = 208 * shade / 255;
@@ -458,6 +458,21 @@ public class SimpleCanvasRenderer implements TileRenderer {
 			return;
 		}
 		BinaryMapDataObject object = styled.object;
+		if (styled.building && zoom >= 18) {
+			String number = tagValue(object, "addr:housenumber");
+			if (number != null && labelTexts.add(number)) {
+				float hx = 0;
+				float hy = 0;
+				int count = object.getPointsLength();
+				for (int i = 0; i < count; i++) {
+					hx += (float) ((object.getPoint31XTile(i) - originX) * scale);
+					hy += (float) ((object.getPoint31YTile(i) - originY) * scale);
+				}
+				if (count > 0) {
+					labels.add(new Label(number, hx / count, hy / count, 8f, 0xFF555555, 100, 0));
+				}
+			}
+		}
 		String name = object.getName();
 		if (name == null || name.isEmpty() || name.length() > 40 || !labelTexts.add(name)) {
 			return;
@@ -468,7 +483,20 @@ public class SimpleCanvasRenderer implements TileRenderer {
 		int color;
 		int priority;
 		float angle = 0;
-		if (styled.road) {
+		if (styled.icon != null) {
+			int count = object.getPointsLength();
+			float ix = 0;
+			float iy = 0;
+			for (int i = 0; i < count; i++) {
+				ix += (float) ((object.getPoint31XTile(i) - originX) * scale);
+				iy += (float) ((object.getPoint31YTile(i) - originY) * scale);
+			}
+			x = ix / Math.max(1, count);
+			y = iy / Math.max(1, count) + 12f;
+			size = 9f;
+			color = 0xFF333333;
+			priority = 700;
+		} else if (styled.road) {
 			if (zoom < 13 || object.getPointsLength() < 2) {
 				return;
 			}
@@ -515,6 +543,19 @@ public class SimpleCanvasRenderer implements TileRenderer {
 			return;
 		}
 		labels.add(new Label(name, x, y, size, color, priority, angle));
+	}
+
+	private static String tagValue(BinaryMapDataObject object, String tag) {
+		if (object.getMapIndex() == null) {
+			return null;
+		}
+		for (int type : object.getTypes()) {
+			TagValuePair pair = object.getMapIndex().decodeType(type);
+			if (pair != null && tag.equals(pair.tag)) {
+				return pair.value;
+			}
+		}
+		return null;
 	}
 
 	static final class Styled {

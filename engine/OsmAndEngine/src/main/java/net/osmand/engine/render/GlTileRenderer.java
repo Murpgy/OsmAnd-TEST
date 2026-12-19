@@ -11,6 +11,7 @@ import android.opengl.GLES20;
 import net.osmand.binary.BinaryMapDataObject;
 import net.osmand.data.QuadRect;
 import net.osmand.engine.TileKey;
+import net.osmand.util.MapUtils;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -90,7 +91,7 @@ public class GlTileRenderer implements TileRenderer {
 					continue;
 				}
 				if (object.isArea()) {
-					addPolygon(object, styled, originX, originY, scale);
+					addPolygon(object, styled, originX, originY, scale, key);
 				} else {
 					addPolyline(object, styled, originX, originY, scale);
 				}
@@ -134,7 +135,11 @@ public class GlTileRenderer implements TileRenderer {
 	}
 
 	private void addPolygon(BinaryMapDataObject object, SimpleCanvasRenderer.Styled styled,
-	                        double originX, double originY, double scale) {
+	                        double originX, double originY, double scale, TileKey key) {
+		if (styled.building && key.zoom >= 16) {
+			addBuilding(object, originX, originY, scale, key);
+			return;
+		}
 		int length = object.getPointsLength();
 		float x0 = (float) ((object.getPoint31XTile(0) - originX) * scale);
 		float y0 = (float) ((object.getPoint31YTile(0) - originY) * scale);
@@ -146,6 +151,22 @@ public class GlTileRenderer implements TileRenderer {
 			addVertex(x0, y0, styled.color);
 			addVertex(x1, y1, styled.color);
 			addVertex(x2, y2, styled.color);
+		}
+	}
+
+	/** GPU consumer of the extruded building meshes: append them to the same batched VBO. */
+	private void addBuilding(BinaryMapDataObject object, double originX, double originY,
+	                         double scale, TileKey key) {
+		double latitude = MapUtils.getLatitudeFromTile(key.zoom, key.y + 0.5);
+		double metersPerPixel = 156543.03392 * Math.cos(Math.toRadians(latitude))
+				/ Math.pow(2, key.zoom);
+		BuildingMesh mesh = BuildingMeshBuilder.build(object, originX, originY, scale,
+				(float) Math.max(0.05, metersPerPixel));
+		for (int i = 0; i + 2 < mesh.vertexCount; i += 3) {
+			int color = SimpleCanvasRenderer.shadeColor(mesh.shade[i] & 0xFF);
+			for (int v = i; v < i + 3; v++) {
+				addVertex(mesh.xy[v * 2] / 8f, mesh.xy[v * 2 + 1] / 8f, color);
+			}
 		}
 	}
 
