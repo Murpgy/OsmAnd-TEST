@@ -7,5 +7,6 @@ include ':plugins:Osmand-Nautical'
 include ':plugins:Osmand-SRTMPlugin'
 include ':plugins:Osmand-Skimaps'
 include ':plugins:OsmAnd-AIConnector'
+include ':engine:OsmAndEngine'
 
 gradle.ext.java_shared_conf = ''

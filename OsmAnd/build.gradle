@@ -261,6 +261,8 @@ tasks.register('kxml2WithoutXmlPull', Jar) {
 }
 
 dependencies {
+	implementation project(':engine:OsmAndEngine')
+
 	kxml2('net.sf.kxml:kxml2:2.3.0') {
 		transitive = false
 	}

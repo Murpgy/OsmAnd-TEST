@@ -1,0 +1,26 @@
+apply plugin: 'com.android.library'
+apply from: rootProject.file("versions.gradle")
+
+android {
+    namespace "net.osmand.engine"
+
+    compileSdk osmand_compileSdk
+    buildToolsVersion = osmand_buildToolsVersion
+
+    defaultConfig {
+        minSdkVersion osmand_minSdk
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    lintOptions {
+        abortOnError false
+    }
+}
+
+dependencies {
+    implementation project(path: ':OsmAnd-java', configuration: 'android')
+}

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android">
+
+	<net.osmand.plus.settings.preferences.ListPreferenceEx
+		android:key="engine_memory_cache_mb"
+		android:layout="@layout/preference_with_descr"
+		android:title="Tile memory cache" />
+
+	<net.osmand.plus.settings.preferences.ListPreferenceEx
+		android:key="engine_disk_cache_mb"
+		android:layout="@layout/preference_with_descr"
+		android:title="Tile disk cache" />
+
+	<SwitchPreferenceCompat
+		android:key="engine_prefetch"
+		android:layout="@layout/preference_switch"
+		android:title="Prefetch neighbouring tiles"
+		android:summaryOn="On"
+		android:summaryOff="Off" />
+
+</PreferenceScreen>
