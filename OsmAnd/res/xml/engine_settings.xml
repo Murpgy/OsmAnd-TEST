@@ -46,4 +46,9 @@
 		android:summaryOn="On"
 		android:summaryOff="Off" />
 
+	<Preference
+		android:key="engine_self_test"
+		android:layout="@layout/preference_with_descr"
+		android:title="Run engine self-test (logs benchmarks)" />
+
 </PreferenceScreen>

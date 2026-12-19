@@ -2,6 +2,7 @@ package net.osmand.plus.plugins.engine;
 
 import androidx.preference.Preference;
 
+import net.osmand.engine.EngineSelfTest;
 import net.osmand.plus.settings.fragments.BaseSettingsFragment;
 import net.osmand.plus.settings.preferences.ListPreferenceEx;
 import net.osmand.plus.views.OsmandMapTileView;
@@ -37,5 +38,24 @@ public class EngineSettingsFragment extends BaseSettingsFragment {
 			layer.reloadEngine();
 		}
 		return handled;
+	}
+
+	@Override
+	public boolean onPreferenceClick(Preference preference) {
+		if ("engine_self_test".equals(preference.getKey())) {
+			runSelfTest();
+			return true;
+		}
+		return super.onPreferenceClick(preference);
+	}
+
+	private void runSelfTest() {
+		new Thread(() -> {
+			String report = EngineSelfTest.run();
+			android.util.Log.i("EngineSelfTest", report);
+			app.runInUIThread(() -> android.widget.Toast.makeText(app,
+					"Engine self-test finished (logcat: EngineSelfTest)",
+					android.widget.Toast.LENGTH_LONG).show());
+		}, "engine-self-test").start();
 	}
 }
