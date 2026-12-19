@@ -51,7 +51,14 @@ public class RuleStyleEvaluator {
 			int objectType = request.getIntPropertyValue(request.ALL.R_OBJECT_TYPE);
 			int order = request.getIntPropertyValue(request.ALL.R_ORDER);
 			if (objectType == 1) {
-				// points/icons are a separate render item; skip for now
+				request.setInitialTagValueZoom(pair.tag, pair.value, zoom, object);
+				request.setIntFilter(request.ALL.R_TEXT_LENGTH, object.getName().length());
+				request.search(RenderingRulesStorage.POINT_RULES);
+				String icon = request.getStringPropertyValue(request.ALL.R_ICON);
+				if (icon != null) {
+					result.add(new SimpleCanvasRenderer.Styled(object, order, 0, 0,
+							false, false, false, icon));
+				}
 				continue;
 			}
 			boolean area = objectType == 3 && object.isArea();

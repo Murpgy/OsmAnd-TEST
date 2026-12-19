@@ -30,9 +30,9 @@ public class Version {
 	public static final String HMD_MANUFACTURER_NAME = "HMD Global";
 	public static final String HMD_MODEL_NAME = "HMD Terra M";
 
-	public static final String FULL_VERSION_NAME = "net.osmand.plus";
-	private static final String FREE_VERSION_NAME = "net.osmand";
-	private static final String FREE_DEV_VERSION_NAME = "net.osmand.dev";
+	public static final String FULL_VERSION_NAME = "net.osmand.plus.fork";
+	private static final String FREE_VERSION_NAME = "net.osmand.fork";
+	private static final String FREE_DEV_VERSION_NAME = "net.osmand.dev.fork";
 	private static final String UTM_REF = "&referrer=utm_source%3Dosmand";
 
 	private final String appName;

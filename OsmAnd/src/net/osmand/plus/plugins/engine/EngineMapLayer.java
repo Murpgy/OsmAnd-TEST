@@ -19,6 +19,7 @@ import net.osmand.engine.render.SimpleCanvasRenderer;
 import net.osmand.engine.render.TileRenderer;
 import net.osmand.plus.OsmandApplication;
 import net.osmand.plus.plugins.PluginsHelper;
+import net.osmand.plus.render.RenderingIcons;
 import net.osmand.plus.views.OsmandMapTileView;
 import net.osmand.plus.views.layers.base.OsmandMapLayer;
 import net.osmand.util.MapUtils;
@@ -73,8 +74,14 @@ public class EngineMapLayer extends OsmandMapLayer {
 		lastCenter = null;
 		try {
 			ObfMapDataSource dataSource = new ObfMapDataSource(mapFiles, config.getWorkerThreads());
-			TileRenderer renderer = config.isGpuRendering()
-					? new GlTileRenderer() : new SimpleCanvasRenderer(config);
+			TileRenderer renderer;
+			if (config.isGpuRendering()) {
+				renderer = new GlTileRenderer();
+			} else {
+				SimpleCanvasRenderer canvasRenderer = new SimpleCanvasRenderer(config);
+				canvasRenderer.setIconProvider(resId -> RenderingIcons.getIcon(app, resId, true));
+				renderer = canvasRenderer;
+			}
 			engine = new MapEngine(config, dataSource, renderer, () -> {
 				// Content changed: allow exactly one frame even when the camera is idle.
 				forceNextFrame = true;

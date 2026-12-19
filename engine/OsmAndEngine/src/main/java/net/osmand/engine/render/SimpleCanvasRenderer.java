@@ -63,9 +63,17 @@ public class SimpleCanvasRenderer implements TileRenderer {
 	private final boolean[] shadeUsed = new boolean[256];
 	private final CustomBuildingModels customModels = new CustomBuildingModels();
 	private final RuleStyleEvaluator styleEvaluator;
+	private IconProvider iconProvider;
+
+	private final Paint iconPaint = new Paint(Paint.FILTER_BITMAP_FLAG);
+	private final android.graphics.RectF iconRect = new android.graphics.RectF();
 
 	public CustomBuildingModels getCustomModels() {
 		return customModels;
+	}
+
+	public void setIconProvider(IconProvider iconProvider) {
+		this.iconProvider = iconProvider;
 	}
 
 	public SimpleCanvasRenderer(EngineConfig config) {
@@ -117,6 +125,10 @@ public class SimpleCanvasRenderer implements TileRenderer {
 		primitives.sort(Comparator.comparingInt(s -> s.rank));
 
 		for (Styled styled : primitives) {
+			if (styled.icon != null) {
+				drawIcon(canvas, styled, originX, originY, scale);
+				continue;
+			}
 			if (styled.area) {
 				if (styled.building && config.isBuildings3dEnabled() && key.zoom >= 16) {
 					drawBuilding3d(canvas, styled, originX, originY, scale, key);
@@ -135,7 +147,7 @@ public class SimpleCanvasRenderer implements TileRenderer {
 	}
 
 	static Styled styleOf(BinaryMapDataObject object) {
-		int rank = Integer.MAX_VALUE;
+		int rank = -1;
 		int color = 0;
 		float width = 0;
 		for (int type : object.getTypes()) {
@@ -202,7 +214,7 @@ public class SimpleCanvasRenderer implements TileRenderer {
 				newColor = BOUNDARY;
 				newWidth = 0.8f;
 			}
-			if (newRank >= rank) {
+			if (newRank != Integer.MAX_VALUE && newRank >= rank) {
 				rank = newRank;
 				color = newColor;
 				width = newWidth;
@@ -380,6 +392,32 @@ public class SimpleCanvasRenderer implements TileRenderer {
 		return 0xFF000000 | (r << 16) | (g << 8) | b;
 	}
 
+	private void drawIcon(Canvas canvas, Styled styled, double originX, double originY, double scale) {
+		if (iconProvider == null || styled.icon == null) {
+			return;
+		}
+		Bitmap icon = iconProvider.getIcon(styled.icon);
+		if (icon == null) {
+			return;
+		}
+		int length = styled.object.getPointsLength();
+		if (length == 0) {
+			return;
+		}
+		float x = 0;
+		float y = 0;
+		for (int i = 0; i < length; i++) {
+			x += (float) ((styled.object.getPoint31XTile(i) - originX) * scale);
+			y += (float) ((styled.object.getPoint31YTile(i) - originY) * scale);
+		}
+		x /= length;
+		y /= length;
+		float halfW = icon.getWidth() / 2f;
+		float halfH = icon.getHeight() / 2f;
+		iconRect.set(x - halfW, y - halfH, x + halfW, y + halfH);
+		canvas.drawBitmap(icon, null, iconRect, iconPaint);
+	}
+
 	private void collectLabel(Styled styled, double originX, double originY, double scale, int zoom) {
 		if (!config.isLabelsEnabled() || zoom < 10) {
 			return;
@@ -488,13 +526,19 @@ public class SimpleCanvasRenderer implements TileRenderer {
 		final boolean area;
 		final boolean building;
 		final boolean road;
+		final String icon;
 
 		Styled(BinaryMapDataObject object, int rank, int color, float width) {
-			this(object, rank, color, width, object.isArea(), false, false);
+			this(object, rank, color, width, object.isArea(), false, false, null);
 		}
 
 		Styled(BinaryMapDataObject object, int rank, int color, float width,
 		       boolean area, boolean building, boolean road) {
+			this(object, rank, color, width, area, building, road, null);
+		}
+
+		Styled(BinaryMapDataObject object, int rank, int color, float width,
+		       boolean area, boolean building, boolean road, String icon) {
 			this.object = object;
 			this.rank = rank;
 			this.color = color;
@@ -502,6 +546,7 @@ public class SimpleCanvasRenderer implements TileRenderer {
 			this.area = area;
 			this.building = building;
 			this.road = road;
+			this.icon = icon;
 		}
 	}
 }
