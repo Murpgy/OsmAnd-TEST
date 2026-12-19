@@ -124,14 +124,51 @@ public class MapEngine {
 			setWanted(cover.visible, cover.prefetch, centerTileX, centerTileY);
 		}
 
+		Set<TileKey> drawnAncestors = new HashSet<>();
+		boolean missing = false;
 		for (TileKey key : cover.visible) {
 			TileBitmap tile = memoryCache.get(key);
-			if (tile == null) {
-				TileKey parentKey = key.parent();
-				tile = parentKey == null ? null : memoryCache.get(parentKey);
-			}
 			if (tile != null) {
 				drawTile(canvas, tileBox, tile);
+				continue;
+			}
+			missing = true;
+			TileKey ancestor = key.parent();
+			int level = 0;
+			while (ancestor != null && level < 3 && !memoryCache.contains(ancestor)) {
+				ancestor = ancestor.parent();
+				level++;
+			}
+			if (ancestor != null && drawnAncestors.add(ancestor)) {
+				TileBitmap fallback = memoryCache.get(ancestor);
+				if (fallback != null) {
+					drawTile(canvas, tileBox, fallback);
+				}
+			}
+		}
+		if (missing) {
+			ensureRequested(cover.visible, centerTileX, centerTileY);
+		}
+	}
+
+	/** Re-queues visible tiles that were evicted (or never rendered) while the cover stayed unchanged. */
+	private void ensureRequested(List<TileKey> visible, double centerX, double centerY) {
+		synchronized (lock) {
+			if (stopped) {
+				return;
+			}
+			boolean any = false;
+			for (TileKey key : visible) {
+				if (!queued.contains(key) && !memoryCache.contains(key)) {
+					wanted.add(key);
+					queue.add(new TileRequest(key, 0, distance(key, centerX, centerY)));
+					queued.add(key);
+					stats.recordRequest();
+					any = true;
+				}
+			}
+			if (any) {
+				lock.notifyAll();
 			}
 		}
 	}

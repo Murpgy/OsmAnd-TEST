@@ -94,7 +94,12 @@ public final class ViewportTileCover {
 
 	/** Cheap identity of the cover, used to avoid re-scheduling on every frame. */
 	public long signature() {
-		return ((long) zoom << 40) ^ ((long) minX << 30) ^ ((long) maxX << 20)
-				^ ((long) minY << 10) ^ maxY;
+		long hash = 1125899906842597L;
+		hash = hash * 31 + zoom;
+		hash = hash * 31 + minX;
+		hash = hash * 31 + maxX;
+		hash = hash * 31 + minY;
+		hash = hash * 31 + maxY;
+		return hash;
 	}
 }
