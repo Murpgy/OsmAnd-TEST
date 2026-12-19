@@ -58,7 +58,7 @@ jobs:
       working-directory: ./android
       run: |
         chmod +x gradlew
-        printf "\norg.gradle.jvmargs=-Xmx4096m -Dfile.encoding=UTF-8\n" >> gradle.properties
+        printf "\norg.gradle.jvmargs=-Xmx4096m -Dfile.encoding=UTF-8\nkotlin.daemon.jvmargs=-Xmx4096m\n" >> gradle.properties
         ./gradlew --stacktrace :engine:OsmAndEngine:test
 
     - name: Print test results
