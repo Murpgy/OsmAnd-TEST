@@ -293,4 +293,12 @@ public class EngineMapLayer extends OsmandMapLayer {
 	public MapEngine getEngine() {
 		return engine;
 	}
+
+	public boolean isGlWindowActive() {
+		return glView != null;
+	}
+
+	public boolean isOwnCameraActive() {
+		return inputOverlay != null;
+	}
 }

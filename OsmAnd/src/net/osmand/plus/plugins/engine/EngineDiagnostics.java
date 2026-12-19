@@ -2,6 +2,7 @@ package net.osmand.plus.plugins.engine;
 
 import android.app.ActivityManager;
 import android.content.Context;
+import android.content.pm.ConfigurationInfo;
 import android.content.pm.PackageInfo;
 import android.os.Build;
 import android.os.Process;
@@ -9,11 +10,16 @@ import android.os.Process;
 import androidx.annotation.NonNull;
 
 import net.osmand.core.android.NativeCore;
+import net.osmand.data.RotatedTileBox;
 import net.osmand.plus.OsmandApplication;
 import net.osmand.plus.Version;
+import net.osmand.plus.plugins.PluginsHelper;
 import net.osmand.plus.render.NativeOsmandLibrary;
 import net.osmand.plus.settings.backend.OsmandSettings;
+import net.osmand.plus.views.OsmandMapTileView;
 import net.osmand.plus.views.corenative.NativeCoreContext;
+import net.osmand.plus.views.layers.MapTileLayer;
+import net.osmand.plus.views.layers.MapVectorLayer;
 import net.osmand.render.RenderingRulesStorage;
 
 import java.io.File;
@@ -62,6 +68,32 @@ public final class EngineDiagnostics {
 		sb.append("nativeCore: available=").append(coreAvailable)
 				.append(" init=").append(NativeCoreContext.isInit()).append('\n');
 
+		ActivityManager activityManager = (ActivityManager) app.getSystemService(Context.ACTIVITY_SERVICE);
+		if (activityManager != null) {
+			ConfigurationInfo configuration = activityManager.getDeviceConfigurationInfo();
+			sb.append("glEsVersion=").append(configuration.getGlEsVersion()).append('\n');
+		}
+
+		OsmandMapTileView mapView = app.getOsmandMap().getMapView();
+		RotatedTileBox box = mapView.getCurrentRotatedTileBox();
+		MapVectorLayer vectorLayer = app.getOsmandMap().getMapLayers().getMapVectorLayer();
+		MapTileLayer rasterLayer = app.getOsmandMap().getMapLayers().getMapTileLayer();
+		sb.append("map: zoom=").append(mapView.getZoom())
+				.append(" boxZoom=").append(box.getZoom())
+				.append(" rotate=").append(box.getRotate())
+				.append(" density=").append(box.getMapDensity())
+				.append(" vectorVisible=").append(vectorLayer != null && vectorLayer.isVisible())
+				.append(" rasterVisible=").append(rasterLayer != null && rasterLayer.isVisible())
+				.append('\n');
+
+		EngineMapLayer engineLayer = mapView.getLayerByClass(EngineMapLayer.class);
+		EnginePlugin enginePlugin = PluginsHelper.getPlugin(EnginePlugin.class);
+		sb.append("enginePlugin: enabled=").append(enginePlugin != null)
+				.append(" layer=").append(engineLayer != null)
+				.append(" glWindow=").append(engineLayer != null && engineLayer.isGlWindowActive())
+				.append(" ownCamera=").append(engineLayer != null && engineLayer.isOwnCameraActive())
+				.append('\n');
+
 		List<File> maps = EngineMapLayer.collectMapFiles(app);
 		long mapBytes = 0;
 		for (File file : maps) {
@@ -74,8 +106,7 @@ public final class EngineDiagnostics {
 		sb.append("memory: maxHeapMb=").append(runtime.maxMemory() / (1024 * 1024))
 				.append(" usedHeapMb=")
 				.append((runtime.totalMemory() - runtime.freeMemory()) / (1024 * 1024));
-		ActivityManager manager = (ActivityManager) app.getSystemService(Context.ACTIVITY_SERVICE);
-		if (manager != null) {
+		ActivityManager manager = (ActivityManager) app.getSystemService(Context.ACTIVITY_SERVICE);		if (manager != null) {
 			ActivityManager.MemoryInfo info = new ActivityManager.MemoryInfo();
 			manager.getMemoryInfo(info);
 			sb.append(" availRamMb=").append(info.availMem / (1024 * 1024))
