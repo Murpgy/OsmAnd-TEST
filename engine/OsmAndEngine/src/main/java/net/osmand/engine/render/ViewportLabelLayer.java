@@ -6,6 +6,7 @@ import android.graphics.RectF;
 
 import net.osmand.data.RotatedTileBox;
 import net.osmand.engine.EngineConfig;
+import net.osmand.engine.TileBitmap;
 import net.osmand.engine.TileKey;
 import net.osmand.engine.cache.BitmapLruCache;
 
